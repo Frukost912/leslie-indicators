@@ -1,0 +1,498 @@
+//@version=6
+indicator("Leslie 指标一号 0.4.4", overlay=true, behind_chart=false, max_labels_count=300, max_lines_count=36, max_boxes_count=12)
+// BINANCE ETHUSDT 普通 K 线。独立输入仅来自行情。C 状态机沿用 0.3.3，旧 B 分支只保留作源码核对。
+// 0.4.4 仅更新双表及价签、水平线的画法，交易与提醒条件继承 0.4.3。
+// 上表前收，下表当前可变，悬停查前次收盘与待核项。非长线首标仍有已知偏差。
+tablesOnly = input.bool(false, "同屏精简 · 隐藏自研主图，仅保留双表", group="画面", display=display.none)
+showMA = input.bool(true, "三条均线", group="画面", display=display.none)
+showMarks = input.bool(true, "新开、反手和清空", group="画面", display=display.none)
+showCuts = input.bool(true, "减仓点 · 有效方向与 RSI 14", group="画面", display=display.none)
+showLevels = input.bool(true, "参考进场、止损价签、五档价位", group="画面", display=display.none)
+labelShift = input.int(35, "TP 与进场尖端距末根 · 负数向左", minval=-120, maxval=120, group="画面", tooltip="从信号根延伸到末根右 35 根，文字再向右展开，需留出约 120 像素文字区。止损签独立在末根右 2 根。", display=display.none)
+boardSide = input.string("左上 / 左下", "双表位置", options=["左上 / 左下", "右上 / 右下"], group="双表", tooltip="上下两表同时切边。左侧显示时，建议折叠图例。", display=display.none)
+boardSize = input.string("标准", "双表尺寸", options=["紧凑", "标准", "放大", "自定"], group="双表", tooltip="标准为宽松行距、14 号字。紧凑 11，放大 16。若图例挡住上表，请折叠图例。主图较矮时选紧凑，或向下拖动主副图分隔线。", display=display.none)
+panelHue = input.color(#7547AA, "表头与项目列颜色", group="双表", tooltip="上表左列和下表整行表头共用此色，透明度由下方控制。", display=display.none)
+headerAlpha = input.int(50, "表头与项目列透明度 %", minval=0, maxval=100, step=5, group="双表", tooltip="仅上表项目列及下表表头。数值越高越透明，不改变文字、勾叉、方向色或其他单元格。", display=display.none)
+panelAlpha = input.int(35, "底色透明度 %", minval=0, maxval=100, step=5, group="双表", tooltip="其余正文和状态格的底色。0 为不透明，100 为全透明。表头与项目列透明度单独设置。", display=display.none)
+showTop = input.bool(true, "上表 · 已收参考", group="双表", display=display.none)
+showBot = input.bool(true, "下表 · 开仓监视器", group="双表", display=display.none)
+detail = input.bool(false, "过滤数值显示六位小数", group="双表", display=display.none)
+rowHeight = input.float(3.50, "自定 · 行高占主图 %", minval=1.6, maxval=5.0, step=0.05, group="双表", tooltip="双表尺寸选择自定后生效。两表同时显示时，请按屏幕高度调整。过高会重叠。只开一表时可单独加高。", display=display.none)
+font = input.int(14, "自定 · 字号", minval=8, maxval=18, group="双表", display=display.none)
+enableBand = input.bool(false, "白黄带* · 本周期三线顺排", group="试验显示 · 不改收盘信号", display=display.none)
+enableZones = input.bool(false, "5 / 15 / 30 / 60 分区带* · 只画高于本图的已收周期", group="试验显示 · 不改收盘信号", display=display.none)
+enableTint = input.bool(false, "K 线着色* · 按已收方向区分，原版配色待核", group="试验显示 · 不改收盘信号", display=display.none)
+enableProgress = input.bool(true, "五档勾选与最大波动* · 含信号根，反手重算极值", group="试验显示 · 不改收盘信号", display=display.none)
+enableMotion = input.bool(true, "动能显示* · MACD 柱变化，仅作观察", group="试验显示 · 不改收盘信号", display=display.none)
+showTrend = input.bool(true, "趋势行* · 盘中可变，独立于已收 15 分试验", group="试验显示 · 不改收盘信号", display=display.none)
+compareOldTP = input.bool(false, "已失效旧 TP* · 反手后仅对照，非有效目标", group="试验显示 · 不改收盘信号", display=display.none)
+test15 = input.bool(false, "仅 1 分钟图 · 已收 15 分拦截逆向首次新开*", group="试验过滤 · 开启会改变信号", tooltip="无旧仓时，已收 15 分钟多头拦截新空，空头拦截新多。中性、反手、已持有、其他周期不拦。观察周期与此处固定的 15 分钟相互独立。", display=display.none)
+floorGap = input.float(0.17, "缓冲 % · C 反向清空或反手", minval=0.01, step=0.001, group="参数", display=display.none)
+floorGlue = input.float(0.001, "粘合 %", minval=0.001, step=0.001, group="参数", display=display.none)
+floorSlope = input.float(0.006, "斜率 %", minval=0.001, step=0.001, group="参数", display=display.none)
+capGap = input.float(5.0, "乖离上限 %", minval=0.1, step=0.1, group="参数", display=display.none)
+useSlope = input.bool(true, "启用斜率幅度", group="新版 C", display=display.none)
+useGlue = input.bool(true, "启用粘合幅度", group="新版 C", display=display.none)
+offsetUnits = input.int(10000, "共同试验余量* · 每单位 1e-12 个百分点", minval=0, group="新版 C", display=display.none)
+keepReference = input.bool(true, "直接反手沿用上表参考价*", group="新版 C", display=display.none)
+longPct = input.float(0.30, "长线多头止损 %", minval=0.1, maxval=1.0, step=0.01, group="新版 C", display=display.none)
+shortPct = input.float(0.30, "长线空头止损 %", minval=0.1, maxval=1.0, step=0.01, group="新版 C", display=display.none)
+trendTf = input.timeframe("15", "趋势行显示周期 · 不改变固定 15 分试验", display=display.none)
+tagMode = input.string("长线", "止损模式 · 价签与标记", options=["短线", "中线", "中长线", "长线"], group="画面", tooltip="默认长线。非长线首标适用任意品种的普通分钟图（秒图除外），要求双向 0.30% 和其余默认信号参数；仅 ETHUSDT 1 分钟有原版实证，其余周期待对照。0.17% 缓冲支持短线、中线、中长线，0.50% 仅支持短线、中线。其他设置只改变价签。开仓、清空、反手和提醒不随模式切换。", display=display.none)
+tagOnly = input.bool(false, "仅换价签 · 标记仍按长线", group="画面", tooltip="勾选可复现旧版。悬停下表止损状态可查看标记模式。非长线首标可另设「非长线首次止损标记」提醒。", display=display.none)
+
+bool calibrated = syminfo.prefix == "BINANCE" and syminfo.ticker == "ETHUSDT" and chart.is_standard
+bool traded = volume > 0
+bool commit = barstate.isconfirmed and traded
+bool live = not barstate.isconfirmed and traded
+
+// 盘中更新试算值，只有已收盘、有成交的根才能推进状态。
+var float lastY = na
+var float lastR = na
+var int count = 0
+float y = na(lastY) ? close : lastY + (close - lastY) * 2 / 170
+float r = na(lastR) ? close : lastR + (close - lastR) * 2 / 234
+float gap = (close - r) * 100 / r
+float spread = (y - r) * 100 / r
+float slope = na(lastY) ? 0.0 : (y - lastY) / lastY * 100
+int signDir = gap > 0 ? 1 : -1
+// 幅度按百分数换成整数再比较。偏移与等号仅为支持的复现写法。
+gate(float v, float cutoff) =>
+    math.round(math.abs(v) * 1e12) > math.round(cutoff * 1e12) + offsetUnits
+gluePass(float a) => not useGlue or gate(a, floorGlue)
+slopePass(float k) => not useSlope or gate(k, floorSlope)
+bufferDir(float g) => g <= -floorGap ? -1 : 1
+float cci89 = ta.cci(traded ? close : na, 89)
+int sideYR = y > r ? 1 : y < r ? -1 : 0
+bool sameSide = sideYR * (close - r) > 0
+bool cciPass = not na(cci89) and sideYR * cci89 > -100
+int base = sameSide and cciPass ? sideYR : 0
+bool inside = close >= math.min(y, r) and close <= math.max(y, r)
+bool ready = traded and not na(lastY) and lastY > 0 and r > 0 and not na(cci89)
+bool glueOK = gluePass(spread) and (not useGlue or signDir * spread >= 0)
+bool slopeOK = slopePass(slope) and (not useSlope or signDir * slope >= 0)
+bool passed = ready and math.abs(gap) <= capGap and glueOK and slopeOK and base == signDir and not inside
+// 已核 1 分钟图无旧仓时，15 分钟方向拦截逆向首次新开，多空各一例。默认关闭，不过滤反手、持有及清空。
+// 在来源周期内向后偏移一根，所有子周期仅用已经结束的 15 分钟数据。
+confirmed15() =>
+    float src15 = volume > 0 ? close : na
+    float a15 = ta.ema(src15, 144)[1]
+    float b15 = ta.ema(src15, 169)[1]
+    float d15 = ta.ema(src15, 233)[1]
+    a15 > b15 and b15 > d15 ? 1 : a15 < b15 and b15 < d15 ? -1 : 0
+bool eligible15 = timeframe.isminutes and timeframe.multiplier == 1
+int prior15 = eligible15 ? request.security(syminfo.tickerid, "15", confirmed15(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on) : 0
+var int previousC = 0
+int rawCandidate = passed ? signDir : 0
+bool veto15 = test15 and eligible15 and previousC == 0 and rawCandidate * prior15 == -1
+int candidate = veto15 ? 0 : rawCandidate
+bool oldPass = traded and math.abs(gap) >= floorGap and math.abs(gap) <= capGap and signDir * spread >= floorGlue and signDir * slope >= floorSlope
+int legacy = oldPass ? signDir : 0
+
+level(int s, float red) => red * (1 - s * 0.003)
+longLevel(int s, float red) => red * (1 - s * (s == 1 ? longPct : shortPct) / 100)
+tighten(int s, float old, float red) => s == 1 ? math.max(old, level(s, red)) : math.min(old, level(s, red))
+favorable(int s, float old) => s == 1 ? math.max(old, high) : math.min(old, low)
+touched(int s, float linePrice) => s == 1 ? low <= linePrice : high >= linePrice
+
+// 两处独立调用，各自保留上次收盘状态。先处理旧信号，再允许同根重报。
+engine(simple bool wick, float priorRed, int sig, float dist, bool confirmed) =>
+    var int side = 0
+    var int lastSide = 0
+    var int origin = na
+    var int confirmedAt = na
+    var int repeatKind = 0
+    var float entry = na
+    var float initial = na
+    var float tag = na
+    var float lockPrice = na
+    var float signalPeak = na
+    var float afterPeak = na
+    var int ended = 0
+    var int opened = 0
+    float trigger = wick and side != 0 ? tighten(side, lockPrice, priorRed) : na
+    bool crossed = side != 0 and (wick ? touched(side, trigger) : side * dist <= -floorGap)
+    if confirmed
+        ended := 0
+        opened := 0
+        if side != 0
+            if crossed or (wick and sig == -side)
+                ended := side
+                side := 0
+                origin := na
+                confirmedAt := na
+                repeatKind := 0
+                entry := na
+                initial := na
+                lockPrice := na
+                signalPeak := na
+                afterPeak := na
+            else
+                lockPrice := trigger
+                afterPeak := favorable(side, afterPeak)
+        if side == 0 and sig != 0 and not na(priorRed)
+            side := sig
+            opened := sig
+            repeatKind := lastSide == sig ? (ended == sig ? 2 : 1) : 0
+            lastSide := sig
+            origin := time
+            confirmedAt := time_close
+            entry := close
+            initial := wick ? level(side, priorRed) : longLevel(side, priorRed)
+            lockPrice := wick ? initial : na
+            signalPeak := favorable(side, entry)
+            afterPeak := entry
+        // 收完 i 后给下一根显示 EMA233[i-1]，允许回退，绝不反写判定线。
+        tag := side == 0 ? na : wick ? level(side, priorRed) : longLevel(side, priorRed)
+    [side, origin, confirmedAt, repeatKind, entry, initial, tag, signalPeak, afterPeak, trigger, crossed, ended, opened]
+
+[bs, bt, bc, br, be, bi, bd, bp, ba, bLine, bCross, bEnd, bOpen] = engine(true, lastR, legacy, gap, commit)
+[cs, ct, cc, cr, ce, ci, cd, cp, ca, cLine, cCross, cEnd, cOpen] = engine(false, lastR, candidate, gap, commit)
+// C 保留两种价格。反手信号确认于 ce。显示参考价 cRef 只在第一次新开或清空后重开时重设。
+var float cRef = na
+if commit
+    previousC := cs
+    if cs == 0
+        cRef := na
+    else if cOpen != 0 and (cEnd == 0 or not keepReference or na(cRef))
+        cRef := ce
+    lastY := y
+    lastR := r
+    count += 1
+bool diff = bs != cs or nz(bt, 0) != nz(ct, 0) or br != cr or bEnd != cEnd or bOpen != cOpen or (bs != 0 and cs != 0 and be != cRef)
+float bNow = live and bs != 0 ? favorable(bs, ba) : ba
+// 收盘图 t 的上表 = 上次有成交的收盘结果。cd[1] 取 R[t−2] 的长线价，允许回退。
+// 下表在 t 先更新。旧价、标签与旧方向仍可读到本图结束，下一图统一换行。
+int topSide = nz(cs[1], 0)
+float topRef = cRef[1]
+float topEntry = ce[1]
+float topTag = cd[1]
+float topNow = live and topSide != 0 ? favorable(topSide, ca[1]) : ca[1]
+float topQuoted = ta.valuewhen(commit, close, 0)[1]
+// 本图收价对前红线算出的长线只参与下一图。影线、标签和缓冲各自独立。
+// 首次标记仍要求连续同向。已经触发时，方向未清空就继续保留，包括直接反手。
+var bool cMarked = false
+var bool cDue = false
+bool continues = topSide != 0 and cs == topSide and not na(topRef)
+bool eligibleMark = (cs != 0 and cMarked) or (continues and cDue)
+bool cFirstMark = commit and eligibleMark and not cMarked
+bool cReset = commit and cs == 0 and cMarked
+if commit
+    cMarked := eligibleMark
+    cDue := continues and not na(cd) and cs * (close - cd) <= 0
+bool visibleMark = live ? eligibleMark : cMarked
+
+// 只在显示时取整。目标以基点算到分，进度按未取整的价位判断。
+price(float x) => na(x) ? "—" : str.tostring(math.round(x * 100) / 100.0, "0.00")
+tp(float e, int s, int pts) => price(math.round(e * 100) * (10000 + s * pts) / 1000000.0)
+clockBj(int t, string fmt) => na(t) ? "—" : str.format_time(t, fmt, "Asia/Shanghai")
+// 跨周期三线排列仅供图表对照。
+order3(float a, float b, float c) => a > b and b > c ? 1 : a < b and b < c ? -1 : 0
+tfOrder() =>
+    float src = volume > 0 ? close : na
+    order3(ta.ema(src, 144), ta.ema(src, 169), ta.ema(src, 233))
+int trend = request.security(syminfo.tickerid, trendTf, tfOrder(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
+// 盘中资格与已确认方向分离。收盘时 cs 已由 engine 更新。
+int finalDir = not live ? cs : (cs == 0 or cs * gap <= -floorGap) ? candidate : cs
+var float prevGap = na
+var float prevGlue = na
+var float prevSlope = na
+var int prevBase = na
+var int prevTrend = na
+var int prevFinal = na
+var bool prevInside = false
+var int prevCandidate = na
+var int prevEvent = na
+var int prevAt = na
+var float prevHist = na
+var int motion = 0
+[fast, slow, hist] = ta.macd(traded ? close : na, 34, 55, 21)
+if commit
+    motion := hist > prevHist ? 1 : hist < prevHist ? -1 : 0
+    prevHist := hist
+
+
+// 主图只使用 C。每个条件仅在当根收盘且有成交时成立。
+float w = ta.ema(traded ? close : na, 144)
+float strength = ta.rsi(traded ? close : na, 14)
+bool openedLong = commit and cOpen == 1 and cEnd == 0
+bool openedShort = commit and cOpen == -1 and cEnd == 0
+bool toLong = commit and cOpen == 1 and cEnd == -1
+bool toShort = commit and cOpen == -1 and cEnd == 1
+bool clearLong = commit and cEnd == 1 and cOpen == 0
+bool clearShort = commit and cEnd == -1 and cOpen == 0
+bool cutLong = commit and cs == 1 and strength > 70
+bool cutShort = commit and cs == -1 and strength < 30
+bool draw = not tablesOnly
+bool marks = draw and showMarks
+bool cuts = draw and showCuts
+int orderNow = order3(w, y, r)
+color sea = #008D79
+color rose = #C44059
+color amber = #E9AD38
+color ink = #EAF3FA
+color muted = #B2C7D9
+color gold = #FFD388
+color mint = #6DE9C9
+color coral = #FF929F
+tone(int s) => s == 1 ? mint : s == -1 ? coral : muted
+whiteLine = plot(draw and (showMA or enableBand) ? w : na, "白 · EMA 144", color=showMA ? #E0EAF0 : na, linewidth=1, display=display.all-display.status_line)
+yellowLine = plot(draw and (showMA or enableBand) ? (traded ? y : lastY) : na, "黄 · EMA 169", color=showMA ? #EDB442 : na, linewidth=2, display=display.all-display.status_line)
+plot(draw and showMA ? (traded ? r : lastR) : na, "红 · EMA 233", color=#E15D6A, linewidth=2, display=display.all-display.status_line)
+fill(whiteLine, yellowLine, color=draw and enableBand and orderNow != 0 ? color.new(orderNow == 1 ? sea : rose, 74) : na, title="本周期白黄带*")
+barcolor(draw and enableTint and cs != 0 ? (cs == 1 ? #26B499 : #D45365) : na, title="已收方向着色*")
+plotshape(marks and clearLong, "多头清空", shape.xcross, location.abovebar, amber, text="清多", textcolor=gold, size=size.tiny, display=display.pane)
+plotshape(marks and clearShort, "空头清空", shape.xcross, location.belowbar, amber, text="清空", textcolor=gold, size=size.tiny, display=display.pane)
+plotshape(cuts and cutLong, "多头减仓", shape.circle, location.abovebar, #FA6779, size=size.tiny, display=display.pane)
+plotshape(cuts and cutShort, "空头减仓", shape.circle, location.belowbar, #3FCD94, size=size.tiny, display=display.pane)
+
+// 以下跨周期色带不参与判定。显式偏移一根来源周期，只显示上根已收快照。
+priorBand() =>
+    float src = volume > 0 ? close : na
+    [ta.ema(src, 144)[1], ta.ema(src, 169)[1], ta.ema(src, 233)[1]]
+var boxes = array.new_box()
+var guides = array.new_line()
+var tags = array.new_label()
+var points = array.from(50, 100, 160, 230, 550)
+var periods = array.from("5", "15", "30", "60")
+var int openIndex = na
+if commit
+    if cOpen != 0
+        openIndex := bar_index
+    else if cs == 0
+        openIndex := na
+bool active = topSide != 0 and not na(topRef)
+// 上表的确认价保持原样。未收盘时可暂隐整组，不回写状态机，不触发事件。
+// 活动标记锚定信号根。首次显示等到上表有确认价，不把预览倒画成开仓。
+bool groupVisible = active and finalDir != 0
+var label activeBadge = na
+var int badgeFor = na
+var int oldTpSide = 0
+var float oldTpEntry = na
+var bool lastFlip = false
+if commit
+    if cOpen != 0 or cs == 0
+        lastFlip := cOpen != 0 and cEnd != 0
+        oldTpSide := lastFlip ? topSide : 0
+        oldTpEntry := lastFlip ? topRef : na
+if marks and groupVisible and not na(cc[1]) and (na(badgeFor) or badgeFor != cc[1])
+    bool isLong = topSide == 1
+    string badgeText = (lastFlip[1] ? "反" : "") + (isLong ? "多" : "空")
+    activeBadge := label.new(ct[1], topEntry, badgeText, xloc=xloc.bar_time, yloc=isLong ? yloc.belowbar : yloc.abovebar, style=isLong ? label.style_label_up : label.style_label_down, color=isLong ? sea : rose, textcolor=color.white, size=size.tiny, tooltip="信号根收盘后确认，标在信号根。盘中暂隐不撤销已确认信号。")
+    badgeFor := cc[1]
+// 盘中更新会回滚绘图操作。只处理当前标签，清空后历史信号仍可回看。
+if barstate.islast and live and active and not groupVisible and not na(activeBadge) and badgeFor == cc[1]
+    label.delete(activeBadge)
+    activeBadge := na
+    badgeFor := na
+// 图 t 的价签取前二根，另以本收对前一根判别。两值都在收盘推进前读取。
+// 方向跟随上表。直接反手当根的下表已经换向，价签仍按上表旧方向。
+bool altTag = tagMode != "长线"
+int tagPeriod = tagMode == "短线" ? 24 : tagMode == "中线" ? 52 : tagMode == "中长线" ? 104 : 233
+var float tagLast = na
+var float tagPrior = na
+float displayTag = not altTag ? topTag : active and not na(tagPrior) ? longLevel(topSide, tagPrior) : na
+// 已证范围外退回长线标记。标记只用于下表与数据窗口，不能改写 C 的方向、参考价或提醒。
+bool modeInputs = chart.is_standard and timeframe.isminutes and longPct == 0.3 and shortPct == 0.3 and floorGlue == 0.001 and floorSlope == 0.006 and capGap == 5.0 and useSlope and useGlue and offsetUnits == 10000 and keepReference and not test15
+bool modeScope = (floorGap == 0.17 and (tagMode == "短线" or tagMode == "中线" or tagMode == "中长线")) or (floorGap == 0.50 and (tagMode == "短线" or tagMode == "中线"))
+bool modeOn = altTag and not tagOnly and modeInputs and modeScope
+float modeLine = modeOn and active and not na(tagLast) ? longLevel(topSide, tagLast) : na
+var bool modeDue = false
+var bool modeMarked = false
+// 盘中方向暂时消失时只撤回预览。收盘同向才允许上一根的待标首次出现。
+bool modeNext = (finalDir != 0 and modeMarked) or (active and finalDir == topSide and modeDue)
+bool modeFirst = modeOn and commit and modeNext and not modeMarked
+bool modeReset = modeOn and commit and finalDir == 0 and modeMarked
+if modeOn and commit
+    modeMarked := modeNext
+    modeDue := continues and not na(modeLine) and cs * (close - modeLine) <= 0
+bool shownMark = modeOn ? (live ? modeNext : modeMarked) : visibleMark
+string modeNote = modeOn ? "价签用前二根，首标按本收与前一根均线判别。同向次图显示，清空复位。亮标期间主图隐去止损价签，表内保留计算值。首标可单独设提醒，开平仓提醒不受影响。" : altTag ? "仅切换价签。下表和提醒仍按长线。检查仅换价签开关、周期及参数范围。" : "长线标记独立于方向清空。首次触线与标签判定分开。"
+if commit and altTag
+    tagPrior := tagLast
+    tagLast := na(tagLast) ? close : tagLast + (close - tagLast) * 2 / (tagPeriod + 1)
+float best = topSide == 1 ? math.max(cp[1], ca[1]) : math.min(cp[1], ca[1])
+float runPct = active ? math.max(0.0, topSide * (best - topRef) * 100 / topRef) : na
+goalPrice(int pts) => math.round(topRef * 100) * (10000 + topSide * pts) / 1000000.0
+reached(int pts) => active and topSide * (best - topRef) * 10000 >= topRef * pts
+// 仅画线回看最多 4999 根。为时间序列显式预留 5000 根，避免逐根推进时绘图越界。
+max_bars_back(time, 5000)
+guide(float value, string caption, color shade, int x0, int x1, bool dashed, bool stopLabel = false) =>
+    if not na(value)
+        // 价位未取整。仅文字转为两位以内，箭头从虚线末端向右展开。
+        string tagPriceText = str.tostring(math.round(value * 100) / 100.0, "0.##")
+        array.push(guides, line.new(x0, value, x1, value, color=color.new(shade, 32), style=line.style_dotted, width=dashed ? 1 : 2))
+        if not (stopLabel and modeOn and shownMark)
+            array.push(tags, label.new(x1, value, caption + " |  " + tagPriceText, style=label.style_label_left, color=color.new(shade, 10), textcolor=color.white, size=size.normal, tooltip="上表参考价。进场与止损均不代表实际成交。止盈勾选见上表。"))
+if barstate.islast
+    while array.size(boxes) > 0
+        box.delete(array.pop(boxes))
+    while array.size(guides) > 0
+        line.delete(array.pop(guides))
+    while array.size(tags) > 0
+        label.delete(array.pop(tags))
+if enableZones and draw
+    for tf in periods
+        if str.tonumber(tf) * 60 > timeframe.in_seconds()
+            [a, b, d] = request.security(syminfo.tickerid, tf, priorBand(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on)
+            int order = order3(a, b, d)
+            if barstate.islast and order != 0
+                color shade = order == 1 ? sea : rose
+                array.push(boxes, box.new(math.max(0, bar_index - 60), math.max(a, b), bar_index + 4, math.min(a, b), bgcolor=color.new(shade, 84), border_color=color.new(shade, 52), text=tf + "分*", text_size=size.tiny, text_color=tone(order), text_halign=text.align_right))
+if barstate.islast and draw and showLevels and groupVisible
+    int rightEdge = bar_index + labelShift
+    int leftEdge = math.max(0, math.max(bar_index - 4999, nz(openIndex[1], bar_index)))
+    int tip = math.max(leftEdge, rightEdge)
+    guide(topRef, "进场价", #A66A20, leftEdge, tip, false)
+    guide(displayTag, altTag ? tagMode + (modeOn ? "价签*" : "·仅价签") : "止损价", topSide == 1 ? #F23645 : #66BB6A, math.max(0, bar_index - 1), bar_index + 2, false, true)
+    for i = 0 to 4
+        int pts = array.get(points, i)
+        guide(goalPrice(pts), "TP " + str.tostring(i + 1), topSide == 1 ? #66BB6A : #F23645, leftEdge, tip, true)
+    // 原图曾保留旧方向目标。仅供视觉对照，不与有效目标共用线条或勾选。
+    if compareOldTP and nz(oldTpSide[1], 0) == -topSide and not na(oldTpEntry[1])
+        for j = 0 to 4
+            int oldPts = array.get(points, j)
+            float stale = math.round(oldTpEntry[1] * 100) * (10000 + oldTpSide[1] * oldPts) / 1000000.0
+            array.push(tags, label.new(math.max(0, bar_index - 60), stale, "已失效 · 旧TP" + str.tostring(j+1) + "  " + price(stale), color=color.new(#273747, 25), textcolor=muted, style=label.style_label_right, size=size.tiny, tooltip="只供反手残留价签对照。旧目标已失效，原版保留时长未定。"))
+
+// 原版式样。上表前收，下表当前。保留前一次有成交收盘的逐项提示。
+// 固定上下锚点，按主窗高度分配行高。页顶让出折叠图例，主副图不共用表格。
+bool onLeft = boardSide == "左上 / 左下"
+float cellH = boardSize == "紧凑" ? 3.05 : boardSize == "放大" ? 3.55 : boardSize == "自定" ? rowHeight : 3.50
+int cellFont = boardSize == "紧凑" ? 11 : boardSize == "放大" ? 16 : boardSize == "自定" ? font : 14
+var table upper = table.new(onLeft ? position.top_left : position.top_right, 3, 12)
+var table lower = table.new(onLeft ? position.bottom_left : position.bottom_right, 3, 11, frame_color=color.new(#DEE3F1, 68), frame_width=1, border_color=color.new(#FFFFFF, 10), border_width=1)
+color headerBg = color.new(panelHue, headerAlpha)
+color darkBg = color.new(#181B25, panelAlpha)
+color greenBg = color.new(#254628, panelAlpha)
+color failBg = color.new(#55212A, panelAlpha)
+color neutralText = #A3A6B1
+color fallText = #EF5350
+dirInk(int s) => na(s) or s == 0 ? neutralText : s == 1 ? #66BB6A : fallText
+dirIcon(int s) => na(s) ? "-" : s == 1 ? "📈" : s == -1 ? "📉" : "❌"
+dirText(int s, string empty) => na(s) ? "-" : s == 1 ? "📈 多头" : s == -1 ? "📉 空头" : empty
+passIcon(bool ok) => ok ? "✅" : "❌"
+stopText(bool flag) => flag ? "✅ 已触发" : "❌ 未触发"
+pct(float v, bool fine) => na(v) ? "-" : str.tostring(math.abs(v), detail ? "0.000000" : fine ? "0.###" : "0.##") + "%"
+quoteText(float v) => na(v) ? "N/A" : str.tostring(math.round(v * 100) / 100.0, "0.##")
+rawPct(float v) => na(v) ? "-" : str.tostring(v, "0.000000000000") + "%"
+evt(int opened, int ended) =>
+    opened == 0 ? (ended == 0 ? "无" : ended == 1 ? "清多" : "清空") : (ended != 0 ? "反手" : "新开") + (opened == 1 ? "多" : "空")
+var int prevEnd = na
+var bool prevMark = false
+string timingNote = not traded ? "本根无成交，不推进收盘状态。" : live ? "盘中试算，可能撤回。" : "本根已收盘。"
+string priorNote = na(prevAt) ? "\n尚无前次收盘记录。" : "\n上次收盘（北京 " + clockBj(prevAt, "MM/dd HH:mm:ss") + "） "
+upperRow(int i, string title, string v, string st, string note) =>
+    string hint = "上表按上一已收根显示，自研参考值，非实际成交。\n" + note
+    table.cell(upper, 0, i, title, height=cellH, text_halign=text.align_left, text_size=cellFont, text_color=color.white, bgcolor=headerBg, tooltip=hint)
+    table.cell(upper, 1, i, v, height=cellH, text_halign=text.align_left, text_size=cellFont, text_color=color.white, bgcolor=darkBg, tooltip=hint)
+    table.cell(upper, 2, i, st, height=cellH, text_size=cellFont, text_color=color.white, bgcolor=greenBg, tooltip=hint)
+lowerRow(int i, string title, string st, string v, string note, string last, color sf=color.white, color vf=color.white, bool fail=false) =>
+    string hint = timingNote + "\n" + note + priorNote + (na(prevAt) ? "" : last)
+    color bg = i == 0 ? headerBg : darkBg
+    table.cell(lower, 0, i, title, height=cellH, text_size=cellFont, text_color=color.white, bgcolor=bg, tooltip=hint)
+    table.cell(lower, 1, i, st, height=cellH, text_size=cellFont, text_color=sf, bgcolor=fail ? failBg : bg, tooltip=hint)
+    table.cell(lower, 2, i, v, height=cellH, text_size=cellFont, text_color=vf, bgcolor=bg, tooltip=hint)
+gateRow(int i, string title, bool enabled, bool ok, bool wasOk, float v, float last, string note) =>
+    string st = not enabled ? "关闭" : na(v) ? "-" : passIcon(ok)
+    string was = not enabled ? "关闭" : na(last) ? "-" : passIcon(wasOk)
+    lowerRow(i, title, st, pct(v, i == 5), note + " 比较未舍入值。\n当前 " + rawPct(v), was + " " + rawPct(last), fail=enabled and not na(v) and not ok)
+if barstate.islast
+    if showTop
+        table.cell(upper, 0, 0, "", height=onLeft ? (boardSize == "紧凑" ? 23.0 : 18.1) : 5.8, bgcolor=na)
+        string status = not calibrated ? "跨品种或非标图，待核。" : count < 2400 ? "预热中。" : "已收参考。"
+        int mom = nz(motion[1], 0)
+        string momentum = mom == 0 ? "持平" : topSide == 1 ? (mom == 1 ? "上涨⬆️" : "回调⬇️") : (mom == 1 ? "反弹⬆️" : "下跌⬇️")
+        upperRow(1, "交易品种", syminfo.ticker, "状态", "Leslie 0.4.4 · " + timeframe.period + "  " + status + "勾选与动能为候选复现，不能据此认定已成交。")
+        upperRow(2, "交易方向", topSide == 1 ? "做多" : topSide == -1 ? "做空" : "震荡", "", status + " 最近信号根开盘（北京） " + clockBj(ct[1], "MM/dd HH:mm:ss") + "，收盘确认 " + clockBj(cc[1], "MM/dd HH:mm:ss"))
+        upperRow(3, "实时价格", quoteText(topQuoted), "", "原表沿用此名称，数值为上一根有成交的收盘价。当前图表报价 " + price(close))
+        upperRow(4, "进场价格", active ? quoteText(topRef) : "N/A", "", "信号实际确认收价 " + price(topEntry) + "。直接反手可沿用最初参考价。")
+        for i = 0 to 4
+            int pts = array.get(points, i)
+            bool hit = enableProgress and reached(pts)
+            upperRow(5 + i, "止盈目标" + str.tostring(i + 1), active ? quoteText(goalPrice(pts)) : "N/A", hit ? "✅" : "", str.tostring(pts / 100.0, "0.0") + "%　勾选按未取整价比较，反手重算。开关在试验显示。")
+        upperRow(10, "动能监控", not active ? "N/A" : not enableMotion ? "关闭" : momentum, "", "待核。比较前两根已收 MACD(34,55,21) 柱，独立于副图标记，不作过滤。")
+        upperRow(11, "最大波动率", not active ? "N/A" : not enableProgress ? "关闭" : pct(math.round(runPct, 3), false), "", "试验值含信号根。反手按新方向极值与沿用参考价计算。")
+    if showBot
+        bool valid = traded and not na(gap)
+        int currentDir = valid ? finalDir : na
+        int currentTrend = valid ? trend : na
+        string tfTitle = not na(str.tonumber(trendTf)) ? trendTf + "分钟" : trendTf
+        string eventNow = not traded ? "无成交" : live ? "未收盘" : evt(cOpen, cEnd)
+        string vetoNote = not test15 ? "已收 15 分钟拦截默认关闭。" : not eligible15 ? "本周期不适用 15 分钟试验。" : veto15 ? "已收 15 分钟趋势拦截逆向首次新开。" : "已启用 15 分钟试验。"
+        lowerRow(0, "开仓监视器", "状态", "数值", "当前事件 " + eventNow + "。悬停各行查看上次收盘。止损标记和方向清空独立。", na(prevEvent) ? "-" : evt(prevEvent, prevEnd))
+        lowerRow(1, "基础趋势", valid ? dirIcon(base) : "-", "-", "价与黄线同在红线一侧，方向乘 CCI(89) 大于 −100。", dirIcon(prevBase), fail=valid and base == 0)
+        lowerRow(2, "缓冲过滤", valid ? dirIcon(bufferDir(gap)) : "-", valid ? pct(gap, false) : "-", "箭头待核。空白首次开仓不设最小幅度，已有方向须反向越过缓冲才可清空或反手。\n当前距红 " + rawPct(gap), na(prevGap) ? "-" : dirIcon(bufferDir(prevGap)) + " " + rawPct(prevGap))
+        gateRow(3, "粘合过滤", useGlue, gluePass(spread), gluePass(prevGlue), valid ? spread : na, prevGlue, "此格显示幅度，新开另看方向。")
+        lowerRow(4, "震荡过滤", valid ? passIcon(not inside) : "-", not valid ? "-" : inside ? "在区间" : "不在区间", "黄红区间含端点，单独否决作用待验。", prevInside ? "❌ 在区间" : "✅ 不在区间", fail=valid and inside)
+        gateRow(5, "斜率过滤", useSlope, slopePass(slope), slopePass(prevSlope), valid ? slope : na, prevSlope, "此格显示幅度，新开另看方向。")
+        lowerRow(6, "趋势过滤", tfTitle, showTrend ? dirText(currentTrend, "😐 震荡") : "关闭", "所选周期三线排列，盘中可变。" + vetoNote, dirText(prevTrend, "😐 震荡"), vf=showTrend ? dirInk(currentTrend) : neutralText)
+        gateRow(7, "乖离过滤", true, math.abs(gap) <= capGap, math.abs(prevGap) <= capGap, valid ? gap : na, prevGap, "距红绝对值不超过上限。")
+        lowerRow(8, "最终趋势", dirText(currentDir, "❌ 无趋势"), "-", "含已保留的方向，盘中可变。新开条件 " + dirText(valid ? candidate : na, "未满足") + "。" + vetoNote, dirText(prevFinal, "❌ 无趋势") + "　新开条件 " + dirText(prevCandidate, "未满足"), sf=dirInk(currentDir))
+        lowerRow(9, "开仓方向", dirText(currentDir, "❌ 无方向"), "-", "试算可撤回。上表仍按前收，确认事件见数据窗口。本根 " + eventNow, dirText(prevFinal, "❌ 无方向"), sf=dirInk(currentDir))
+        lowerRow(10, "止损状态", stopText(shownMark), "-", (modeOn ? tagMode + "标记" : "长线标记") + "。价签计算值 " + price(displayTag) + "，非成交价。初始价 " + price(ci[1]) + "。\n" + modeNote + " 非长线待核，1 小时短中线有首标晚一根的样本。", stopText(prevMark), sf=shownMark ? fallText : color.white)
+if commit
+    prevGap := gap
+    prevGlue := spread
+    prevSlope := slope
+    prevBase := base
+    prevTrend := trend
+    prevFinal := finalDir
+    prevInside := inside
+    prevCandidate := candidate
+    prevEvent := cOpen
+    prevEnd := cEnd
+    prevMark := modeOn ? modeMarked : cMarked
+    prevAt := time_close
+
+// 数据窗口可随十字光标回看收盘样本。方向 1 多、-1 空、0 无，条件 1 通过。
+plot(traded ? base : na, "基础趋势*", display=display.data_window)
+plot(traded ? cci89 : na, "基础趋势* · CCI 89", precision=3, display=display.data_window)
+plot(traded ? bufferDir(gap) : na, "缓冲箭头* · 非开仓", display=display.data_window)
+plot(traded ? gap : na, "缓冲 · 有符号距红 %", precision=6, display=display.data_window)
+plot(traded ? spread : na, "粘合 · 有符号黄红差 %", precision=6, display=display.data_window)
+plot(traded ? (inside ? 0 : 1) : na, "震荡过滤* · 区间外", display=display.data_window)
+plot(traded ? slope : na, "斜率 · 有符号黄线变化 %", precision=6, display=display.data_window)
+plot(trend, "趋势过滤* · 跨周期", display=display.data_window)
+plot(traded ? math.abs(gap) : na, "乖离 %", precision=6, display=display.data_window)
+plot(ready ? candidate : na, "新开条件 C", display=display.data_window)
+plot(commit ? cOpen : na, "本根确认新开 C", display=display.data_window)
+plot(commit ? cEnd : na, "本根结束旧向 C", display=display.data_window)
+plot(commit and cOpen != 0 and cEnd != 0 ? 1 : 0, "直接反手 C", display=display.data_window)
+plot(traded ? finalDir : na, "最终趋势*", display=display.data_window)
+plot(cs, "开仓方向 C", display=display.data_window)
+plot(cCross and traded ? 1 : 0, "反向缓冲越界 C", display=display.data_window)
+plot(visibleMark ? 1 : 0, "长线止损标记 C", display=display.data_window)
+plot(cFirstMark ? 1 : 0, "长线首次标记 C · 提醒", display=display.data_window)
+plot(cReset ? 1 : 0, "长线标记复位 C", display=display.data_window)
+plot(topSide, "上表方向 C", display=display.data_window)
+plot(topQuoted, "上表报价 C", display=display.data_window)
+plot(cRef, "下图参考价 C", display=display.data_window)
+plot(commit and continues ? cd : na, "长线本收判别线 C", precision=7, display=display.data_window)
+plot(topRef, "上表参考价 C", display=display.data_window)
+plot(ce, "信号确认收价 C", display=display.data_window)
+plot(ci[1], "长线初始止损 C", display=display.data_window)
+plot(topTag, "长线止损标签 C", display=display.data_window)
+plot(displayTag, "止损价签计算值 · 非触发价", display=display.data_window)
+plot(modeOn ? modeLine : na, "非长线前一根判别线* · 无提醒", precision=7, display=display.data_window)
+plot(modeOn ? (shownMark ? 1 : 0) : na, "非长线标记* · 含预览", display=display.data_window)
+plot(modeOn and commit ? (modeFirst ? 1 : modeReset ? -1 : 0) : na, "非长线收盘首标 1 / 复位 -1*", display=display.data_window)
+
+plot(cc, "最近新开确认时间 · 毫秒", precision=0, display=display.data_window)
+plot(groupVisible ? 1 : 0, "整组价签资格", display=display.data_window)
+plot(eligible15 ? prior15 : na, "试验 · 上个已收 15 分方向", display=display.data_window)
+plot(veto15 ? 1 : 0, "试验 · 逆向首次新空被拦", display=display.data_window)
+plot(strength, "RSI 14", precision=3, display=display.data_window)
+plot(commit ? (cutLong ? 1 : cutShort ? -1 : 0) : na, "减仓方向", display=display.data_window)
+// 每个条件独立可选。仅声明，未创建实际提醒。{{time}} 为信号根开盘，{{timenow}} 为提醒执行时间。
+// 确认时间取 cc。反手、清空、减仓和止损为自研条件，未由同类原版提醒单独核验。
+alertcondition(openedLong, "C · 新开多", "Leslie 0.4.4 · 新开多 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
+alertcondition(openedShort, "C · 新开空", "Leslie 0.4.4 · 新开空 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
+alertcondition(toLong, "C · 反手多", "Leslie 0.4.4 · 反手多 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
+alertcondition(toShort, "C · 反手空", "Leslie 0.4.4 · 反手空 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
+alertcondition(clearLong, "C · 多头清空", "Leslie 0.4.4 · 多头清空 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
+alertcondition(clearShort, "C · 空头清空", "Leslie 0.4.4 · 空头清空 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
+alertcondition(cutLong, "C · 多头减仓", "Leslie 0.4.4 · 多头减仓 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
+alertcondition(cutShort, "C · 空头减仓", "Leslie 0.4.4 · 空头减仓 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
+alertcondition(cFirstMark, "C · 首次止损标记", "Leslie 0.4.4 · 首次止损标记 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
+alertcondition(modeFirst, "C · 非长线首次止损标记", "Leslie 0.4.4 · 非长线首次止损标记 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")

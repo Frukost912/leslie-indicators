@@ -1,0 +1,64 @@
+//@version=6
+indicator("Leslie MACD 0.1.0", overlay=false, precision=2, explicit_plot_zorder=true)
+
+// 对照开关只控制六个图形的位置。仅「收盘_」字段供策略使用。
+viewMode = input.string("确认当根", "标记位置", options=["确认当根", "原图对照（前移一根）"], tooltip="对照模式只在交叉收盘后把图形画到左一根。回测及导出请只用「收盘」字段，禁止使用「仅图示」列。", display=display.none)
+showLive = input.bool(true, "实时显示当根快慢线与柱", tooltip="当前线柱盘中会变化。只影响画面，收盘事件和数据窗口不提前。", display=display.none)
+posGrow = input.color(#26A69A, "多头放量", group="多头动能颜色配置")
+posFade = input.color(#B2DFDB, "多头缩量", group="多头动能颜色配置")
+negGrow = input.color(#FF5252, "空头放量", group="空头动能颜色配置")
+negFade = input.color(#FFCDD2, "空头缩量", group="空头动能颜色配置")
+
+// 在本图普通时间 K 线上连续递推。预览不参与事件判定，不拼接其他周期。
+fast = ta.ema(close, 34) - ta.ema(close, 55)
+slow = ta.ema(fast, 21)
+hist = fast - slow
+stronger = math.abs(hist) > math.abs(hist[1])
+closed = barstate.isconfirmed and not na(close) and not na(time_close)
+ready = closed and bar_index >= 600 and not na(hist[1])
+up = ready and hist[1] <= 0 and hist > 0
+dn = ready and hist[1] >= 0 and hist < 0
+e1 = up and slow < 0
+e2 = up and slow >= 0
+e3 = dn and slow >= 0
+e4 = dn and slow < 0
+e5 = ready and fast[1] <= 0 and fast > 0
+e6 = ready and fast[1] >= 0 and fast < 0
+
+// 下列四条线柱仅作视觉预览，数据窗口另用收盘字段。
+showBar = closed or (showLive and not barstate.isconfirmed and not na(close))
+hline(0, "零轴", color=color.new(#9598A1, 55), linestyle=hline.style_dotted, editable=false)
+plot(showBar and stronger ? hist : na, "MACD动能增强", color=hist >= 0 ? posGrow : negGrow, style=plot.style_columns, display=display.all - display.data_window)
+plot(showBar and not stronger ? hist : na, "MACD动能减弱", color=hist >= 0 ? posFade : negFade, style=plot.style_columns, display=display.all - display.data_window)
+plot(showBar ? fast : na, "快线", color=#FFFFFF, linewidth=1, display=display.all - display.data_window)
+plot(showBar ? slow : na, "慢线", color=#FDD835, linewidth=2, display=display.all - display.data_window)
+
+// 数据层无 offset。事件的空值表示尚不可用，0 表示已确认且未发生，1 表示已确认且发生。
+plot(ready ? fast : na, "收盘_快线", display=display.data_window, precision=10, editable=false)
+plot(ready ? slow : na, "收盘_慢线", display=display.data_window, precision=10, editable=false)
+plot(ready ? hist : na, "收盘_柱", display=display.data_window, precision=10, editable=false)
+plot(ready ? (stronger ? 1 : 0) : na, "收盘_增强", display=display.data_window, precision=0, editable=false)
+plot(ready ? (e1 ? 1 : 0) : na, "收盘_零下金叉", display=display.data_window, precision=0, editable=false)
+plot(ready ? (e2 ? 1 : 0) : na, "收盘_零上金叉", display=display.data_window, precision=0, editable=false)
+plot(ready ? (e3 ? 1 : 0) : na, "收盘_零上死叉", display=display.data_window, precision=0, editable=false)
+plot(ready ? (e4 ? 1 : 0) : na, "收盘_零下死叉", display=display.data_window, precision=0, editable=false)
+plot(ready ? (e5 ? 1 : 0) : na, "收盘_快线上穿零轴", display=display.data_window, precision=0, editable=false)
+plot(ready ? (e6 ? 1 : 0) : na, "收盘_快线下穿零轴", display=display.data_window, precision=0, editable=false)
+plot(ready ? time_close : na, "收盘_确认UTC毫秒", display=display.data_window, precision=0, editable=false)
+
+// 下方仅用于目视比对，图形列不是事件源。偏移不参与上述任何计算。
+compare = viewMode == "原图对照（前移一根）"
+shift = compare ? -1 : 0
+plotshape(e1, "仅图示_零下金叉", shape.circle, location.bottom, #F23645, offset=shift, size=size.tiny, display=display.pane, editable=false)
+plotshape(e2, "仅图示_零上金叉", shape.triangleup, location.bottom, #4CAF50, offset=shift, size=size.tiny, display=display.pane, editable=false)
+plotshape(e3, "仅图示_零上死叉", shape.circle, location.top, #4CAF50, offset=shift, size=size.tiny, display=display.pane, editable=false)
+plotshape(e4, "仅图示_零下死叉", shape.triangledown, location.top, #F23645, offset=shift, size=size.tiny, display=display.pane, editable=false)
+plotshape(e5 ? 0.0 : na, "仅图示_快线上穿零轴", shape.diamond, location.absolute, #4CAF50, offset=shift, size=size.tiny, display=display.pane, editable=false)
+plotshape(e6 ? 0.0 : na, "仅图示_快线下穿零轴", shape.xcross, location.absolute, #F23645, offset=shift, size=size.tiny, display=display.pane, editable=false)
+var table warning = table.new(position.top_right, 1, 1)
+if barstate.islast
+    if compare or bar_index < 600
+        msg = (compare ? "仅对照 · 图形前移 1 根，事件看收盘" : "") + (bar_index < 600 ? "  预热不足 600 根" : "")
+        table.cell(warning, 0, 0, msg, text_color=color.white, bgcolor=#AC4000, text_size=size.small)
+    else
+        table.clear(warning, 0, 0, 0, 0)
