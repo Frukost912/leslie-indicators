@@ -1,5 +1,7 @@
 # Leslie 指标一号与 MACD
 
+**[指标详解与研发历程](INDICATORS.zh-CN.md)** · [English guide](INDICATORS.md)
+
 [English](README.md) · [主图 0.4.4](pine/leslie-overlay.pine) · [副图 0.1.0](pine/leslie-macd.pine) · [Python 版 MACD](macd.py)
 
 ## 第一次上图
@@ -26,10 +28,14 @@ python3 example.py
 python3 -m unittest -v
 ```
 
-[样例](example.py)先喂入 600 根收盘价为 1800 的合成分钟线，最后一根收在 1801。该根在 UTC 10:00 开始，10:01 才能同时看到「零上金叉」和「快线上穿零轴」。Python 版本只覆盖 MACD。默认跳过零成交量的行，若对照图保留这些 K 线，可用 `zero_volume="chart"`，两边还应统一预热和时间边界。
+[样例](example.py)先喂入 600 根收盘价为 1800 的合成分钟线，最后一根收在 1801。该根在 UTC 10:00 开始，10:01 才能同时看到「零上金叉」和「快线上穿零轴」。根目录的 `macd.py` 只计算 MACD。默认跳过零成交量的行，若对照图保留这些 K 线，可用 `zero_volume="chart"`，两边还应统一预热和时间边界。
+
+## 五分钟研究
+
+可选的[五分钟模块](INDICATORS.zh-CN.md#从图表过渡到五分钟研究)把新方向、筛选后的指令和模拟成交分开。使用方法见 `RESEARCH.md`。运行 `python3 -B demo.py` 可以查看合成数据中的三次方向变化，无需账户或密钥。
 
 ## 复现范围
 
 这套研究实现来自对图表行为的独立复现。ETHUSDT 永续合约的 1 小时对照中，曾有一个案例的短线、中线首次止损标记晚一根。止损价签、触发标记、方向清空和实际成交需要分别判断。信号吻合程度无法说明交易收益。
 
-本地测试使用合成数据，检查 MACD 收盘时点、数值、输入、后续价格变化对已发事件的影响，并静态检查 Pine 字段和提醒条件。Pine 的编译和实际显示要在 TradingView 中核对。[文件校验值](SHA256SUMS) · [MIT 许可](LICENSE)
+本地测试使用合成数据，检查 MACD 收盘时点、数值、输入、后续价格变化对已发事件的影响，并静态检查 Pine 字段和提醒条件。研究模块另有模拟成交测试。Pine 的编译和实际显示要在 TradingView 中核对。[文件校验值](SHA256SUMS) · [MIT 许可](LICENSE)

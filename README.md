@@ -1,5 +1,7 @@
 # Leslie Indicators
 
+**[Indicator guide and development history](INDICATORS.md)** · [中文详解与研发历程](INDICATORS.zh-CN.md)
+
 Two independent Pine Script v6 indicators for ordinary ETHUSDT candles, plus a small Python reference for MACD. The charts use Chinese labels. [中文使用说明](README.zh-CN.md)
 
 | File | Version | What it shows |
@@ -34,10 +36,14 @@ fast=0.021429  slow=0.001948  hist=0.019481
 
 Use one `CloseMACD` instance per symbol and interval. Pass a final-bar flag and the observation time in Unix milliseconds. The Python stream rejects gaps, duplicates and out-of-order closed bars. It skips zero-volume rows by default. Choose `zero_volume="chart"` to include them in the EMA when the chart includes those candles. Both sources must use the same history and bar boundaries for comparison.
 
+## Five-minute research
+
+The optional [research module](INDICATORS.md#five-minute-research) separates a new direction, a filtered instruction and a simulated fill. See `RESEARCH.md` for the Chinese walkthrough. Run `python3 -B demo.py` to print three direction changes on generated data. The example uses no account or API key.
+
 ## Scope and known differences
 
 - This independent implementation was reconstructed from chart observations. Exact parity with the reference indicator remains unverified. In one hourly ETHUSDT perpetual comparison, the first short- and medium-mode stop markers appeared one bar late.
 - Alerts are conditions only. A stop marker, a displayed level and a direction reset have different meanings. The code places no orders and makes no performance claims.
-- The Python tests cover release timing, numerical examples, input validation, future-data independence of the MACD example stream and static checks of the Pine interfaces. They do not execute Pine or simulate trading. [SHA256SUMS](SHA256SUMS) identifies the three unmodified indicator files.
+- The indicator tests cover release timing, numerical examples, input validation, future-data independence of the MACD example stream and static checks of the Pine interfaces. The separate research tests exercise simulated fills. Pine execution requires TradingView. [SHA256SUMS](SHA256SUMS) identifies the three unmodified indicator files.
 
 [MIT license](LICENSE)
