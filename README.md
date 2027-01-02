@@ -1,32 +1,43 @@
 # Leslie Indicators
 
-**[Indicator guide and development history](INDICATORS.md)** · [中文详解与研发历程](INDICATORS.zh-CN.md)
+[中文首页](README.zh-CN.md) · [Indicator guide and development history](INDICATORS.md) · [中文详解与研发历程](INDICATORS.zh-CN.md) · [Python research guide](RESEARCH.en.md)
 
-Two independent Pine Script v6 indicators for ordinary ETHUSDT candles, plus a small Python reference for MACD. The charts use Chinese labels. [中文使用说明](README.zh-CN.md)
+Leslie tracks **when a trend changes and when momentum confirms it**. The trend overlay and MACD pane are independent Pine Script v6 indicators for standard ETHUSDT candles. A Python implementation lets you inspect the same MACD events one close at a time. The optional five-minute module adds entry filters and an offline execution model. No account or API key is needed to run the examples.
 
-| File | Version | What it shows |
+![Synthetic five-minute series. MACD crosses down at 05:25 UTC, the direction turns short at 07:00, and the fast line crosses below zero at 07:15.](docs/five-minute-example.svg)
+
+*Generated from the prices in [demo.py](demo.py). Times are bar closes. The lower panel shows the fast line, slow line and signed histogram.*
+
+At **A**, the fast line falls below the slow line while both are positive. At **B**, the direction turns short, but mode D still needs both MACD lines to be negative and falling, with fast below slow. At **C**, only the fast line is negative. All three closes have `enter = 0`. [Inspect the three events in Python](RESEARCH.en.md#trace-the-three-closes).
+
+## Choose a starting point
+
+| I want to… | Open | What to look for |
 | --- | --- | --- |
-| [Trend overlay](pine/leslie-overlay.pine) | 0.4.4 | EMA 144/169/233, CCI 89, direction changes, RSI 14 markers, five reference levels and two status tables |
-| [MACD pane](pine/leslie-macd.pine) | 0.1.0 | EMA 34 minus EMA 55, a 21-period signal EMA and six kinds of crossing events |
-| [Python MACD](macd.py) | 0.1.0 | The eleven unshifted MACD fields with UTC confirmation times |
+| Read trend changes on the price chart | [Overlay 0.4.4](pine/leslie-overlay.pine) | EMA 144/169/233, CCI 89, RSI 14, two tables and five target levels |
+| Identify a momentum event | [MACD 0.1.0](pine/leslie-macd.pine) | Two lines, four histogram colors and [six symbols](INDICATORS.md#read-the-macd-pane) |
+| Set a TradingView alert | [Alert guide](INDICATORS.md#choose-an-alert) | Ten conditions, including distinct openings and reversals |
+| Check a timestamp or a data export | [Python MACD 0.1.0](macd.py) · [Example](example.py) | Eleven close-confirmed fields, with the time in UTC milliseconds |
+| Follow a five-minute signal through the filters | [Signal rules](leslie_lab/signals.py) · [Research guide](RESEARCH.en.md) | Direction, instruction and simulated fill recorded separately |
 
-## Use the charts
+## Add the indicators to TradingView
 
-1. Start with standard one-minute candles on `BINANCE:ETHUSDT`. Allow at least 601 bars for the MACD event fields.
-2. Open each Pine file separately. Copy its complete contents into a new TradingView Pine Editor indicator, save it and add it to the chart. The two scripts run independently.
-3. For the overlay, the upper table shows the last accepted close. The lower table can change before the current bar closes. For new-direction events, inspect **本根确认新开 C** and **最近新开确认时间 · 毫秒** together. The time field keeps its last value between events.
-4. Keep MACD in **确认当根** mode. The comparison mode draws shapes one bar to the left only after confirmation. Use the **收盘_** fields for analysis. A shape's horizontal position in comparison mode can precede the time the event became knowable.
+1. Open a standard one-minute chart for `BINANCE:ETHUSDT` (spot). For a perpetual contract, select `BINANCE:ETHUSDT.P` and keep that series separate.
+2. Open the [overlay source](pine/leslie-overlay.pine), copy the full file into a new indicator in Pine Editor, save and add it to the chart. Repeat with the [MACD source](pine/leslie-macd.pine) in a **second** indicator. You can also use either script alone.
+3. Start with the defaults and at least 601 bars. Labels are in Chinese. The upper table shows the previous eligible close. The lower table can change before the current bar closes. [Read the tables](INDICATORS.md#read-the-two-tables).
+4. Leave **标记位置** on **确认当根**. In the Data Window, look for **本根确认新开 C** and **本根结束旧向 C**. Check **收盘_确认UTC毫秒** for the MACD event time. The comparison view draws symbols one bar earlier after confirmation.
 
-## Reproduce one event offline
+## Reproduce the examples
 
-Python 3.9+ with the standard library only. From the repository root, run
+Use Python 3.9 or later and the standard library. Run from the repository root.
 
 ```sh
-python3 example.py
-python3 -m unittest -v
+python3 -B example.py
+python3 -B demo.py
+python3 -B -m unittest discover -v
 ```
 
-[The example](example.py) feeds 600 flat one-minute bars at 1800 and a final close at 1801. The final bar opens at 10:00 UTC. Both events become available at 10:01.
+[example.py](example.py) holds 600 closes at 1,800, then raises the last close to 1,801. The bar opens at 10:00 UTC. The fast line crosses above the slow line and zero at its close.
 
 ```text
 2024-01-01 10:01:00 UTC
@@ -34,16 +45,10 @@ fast=0.021429  slow=0.001948  hist=0.019481
 零上金叉 | 快线上穿零轴
 ```
 
-Use one `CloseMACD` instance per symbol and interval. Pass a final-bar flag and the observation time in Unix milliseconds. The Python stream rejects gaps, duplicates and out-of-order closed bars. It skips zero-volume rows by default. Choose `zero_volume="chart"` to include them in the EMA when the chart includes those candles. Both sources must use the same history and bar boundaries for comparison.
-
-## Five-minute research
-
-The optional [research module](INDICATORS.md#five-minute-research) separates a new direction, a filtered instruction and a simulated fill. See `RESEARCH.md` for the Chinese walkthrough. Run `python3 -B demo.py` to print three direction changes on generated data. The example uses no account or API key.
+[demo.py](demo.py) prints three **direction changes** on a synthetic series. The first is point B above. The tests exercise Python calculations, input checks, signal timing, simulated fills and selected Pine source declarations. Run the Pine scripts in TradingView to inspect their actual rendering.
 
 ## Scope and known differences
 
-- This independent implementation was reconstructed from chart observations. Exact parity with the reference indicator remains unverified. In one hourly ETHUSDT perpetual comparison, the first short- and medium-mode stop markers appeared one bar late.
-- Alerts are conditions only. A stop marker, a displayed level and a direction reset have different meanings. The code places no orders and makes no performance claims.
-- The indicator tests cover release timing, numerical examples, input validation, future-data independence of the MACD example stream and static checks of the Pine interfaces. The separate research tests exercise simulated fills. Pine execution requires TradingView. [SHA256SUMS](SHA256SUMS) identifies the three unmodified indicator files.
+We developed this implementation by observing chart behavior. In one hourly ETHUSDT perpetual comparison, the first short- and medium-mode stop markers appeared one bar late. A displayed price, a stop marker, a direction reset and a fill describe different events. The scripts do not place orders or connect to a trading account.
 
-[MIT license](LICENSE)
+[Known limitations and troubleshooting](INDICATORS.md#troubleshooting) · [Development history](INDICATORS.md#development-history) · [Indicator checksums](SHA256SUMS) · [MIT license](LICENSE)
