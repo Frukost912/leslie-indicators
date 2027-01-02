@@ -1,10 +1,10 @@
-# Leslie Indicators — Reading trend, momentum and confirmation time
+# TideTurn — Reading trend, momentum and confirmation time
 
 **English** · [中文版](INDICATORS.zh-CN.md)
 
-[Trend overlay 0.4.4](pine/leslie-overlay.pine) · [MACD 0.1.0](pine/leslie-macd.pine) · [Python MACD](macd.py) · [One-minute example](example.py)
+[Trend Following V4.4](pine/tideturn-trend-v4.4.en.pine) · [MACD V2.3](pine/tideturn-macd-v2.3.en.pine) · [Python MACD](macd.py) · [One-minute example](example.py)
 
-Leslie is a pair of Pine Script v6 indicators for studying trend changes and momentum on ETHUSDT charts. We built them by observing how charts changed from one bar to the next, then writing rules we could check against the same sequence of prices. Each indicator runs independently. Adding the MACD pane leaves the overlay's direction rules unchanged.
+TideTurn is a pair of Pine Script v6 indicators for studying trend changes and momentum on ETHUSDT charts. We built them by observing how charts changed from one bar to the next, then writing rules we could check against the same sequence of prices. Each indicator runs independently. Adding the MACD pane leaves the overlay's direction rules unchanged.
 
 One question kept coming up during development. A finished chart shows exactly where a triangle sits. **When could someone watching the chart first have seen it?**
 
@@ -24,10 +24,10 @@ The difference matters whenever you compare a chart with an alert or a Python ca
 
 1. Start with standard one-minute candles on `BINANCE:ETHUSDT`. Keep spot and perpetual data separate.
 2. In TradingView's Pine Editor, create two indicators. Copy one complete Pine file into each, save them and add them to the chart.
-3. Leave **标记位置** (marker placement) on **确认当根** (confirmation bar). MACD uses the first 600 bars for warm-up. Its confirmed event fields become available from bar 601.
-4. Place the crosshair on a closed bar. In the Data Window, compare **本根确认新开 C** (new direction), **本根结束旧向 C** (previous direction ended) and **收盘_确认UTC毫秒** (MACD confirmation in UTC milliseconds).
+3. Leave **Marker position** on **Confirmation bar**. MACD uses the first 600 bars for warm-up. Its confirmed event fields become available from bar 601.
+4. Place the crosshair on a closed bar. In the Data Window, compare **C opening confirmed this bar** (new direction), **C prior direction ended this bar** (previous direction ended) and **Close_Confirmed UTC ms** (MACD confirmation in UTC milliseconds).
 
-The labels are in Chinese. On a small screen, use **双表尺寸** to choose **紧凑** (compact), hide one table or move both to the right. By default, the entry and target labels extend about 35 bars past the latest candle. The stop label sits about two bars ahead. Drag the chart left if you need more space for the text.
+On a small screen, use **Table size** to choose **Compact**, hide one table or move both to the right. By default, the entry and target labels extend about 35 bars past the latest candle. The stop label sits about two bars ahead. Drag the chart left if you need more space for the text.
 
 ### How much history do I need?
 
@@ -51,7 +51,7 @@ The white line is the 144-period exponential moving average (EMA), the yellow li
 
 The price must clear the band between yellow and red. Both edges count as inside. The red line is the denominator for separation and distance. The slope uses the previous yellow value. At a boundary, check the six-decimal display and the `gate` function in the source. It applies a small tolerance at a higher precision than the table displays.
 
-The **趋势过滤** row shows the 15-minute trend by default and can change while a bar is forming. A separate experimental switch, off by default, allows the last completed 15-minute bar to block an opposing first entry on a one-minute chart when the overlay is flat. Changing the display interval leaves that filter's interval fixed.
+The **Trend** row shows the 15-minute trend by default and can change while a bar is forming. A separate experimental switch, off by default, allows the last completed 15-minute bar to block an opposing first entry on a one-minute chart when the overlay is flat. Changing the display interval leaves that filter's interval fixed.
 
 ### Opening, holding, clearing and reversing
 
@@ -62,13 +62,13 @@ Suppose the overlay is long. A close 0.10% below the red line can leave that dir
 - If all short conditions pass at that close, the overlay reverses directly to short.
 - If any required check fails, the overlay goes flat. A later qualifying bar can start a new direction.
 
-The same logic applies in reverse to a short. This is how **新开条件 C** (candidate) can read 0 while **开仓方向 C** (retained direction) still reads 1. Direction values are 1 for long, −1 for short and 0 for flat.
+The same logic applies in reverse to a short. This is how **C entry condition** (candidate) can read 0 while **C active direction** (retained direction) still reads 1. Direction values are 1 for long, −1 for short and 0 for flat.
 
 ### Decode one close
 
 Read the fields in this order on a **closed bar with volume**. The first two columns record changes on that bar. The third is the state that remains. The table uses the exact names shown in the Data Window.
 
-| 本根结束旧向 C | 本根确认新开 C | 开仓方向 C | Interpretation |
+| C prior direction ended this bar | C opening confirmed this bar | C active direction | Interpretation |
 | ---: | ---: | ---: | --- |
 | 0 | 1 | 1 | Flat to long |
 | 0 | −1 | −1 | Flat to short |
@@ -79,19 +79,19 @@ Read the fields in this order on a **closed bar with volume**. The first two col
 | 1 | −1 | −1 | Long reversed to short |
 | −1 | 1 | 1 | Short reversed to long |
 
-A reversal sets **直接反手 C** to 1. Count the row once even though it has two nonzero event fields. An empty opening or ending field means the bar was ineligible or still open. On the next eligible bar, a continued direction has two zeros in the event columns.
+A reversal sets **C direct reversal** to 1. Count the row once even though it has two nonzero event fields. An empty opening or ending field means the bar was ineligible or still open. On the next eligible bar, a continued direction has two zeros in the event columns.
 
-To audit the price inputs, inspect **缓冲 · 有符号距红 %**, **粘合 · 有符号黄红差 %** and **斜率 · 有符号黄线变化 %**. The table displays absolute magnitudes. These fields keep the signs.
+To audit the price inputs, inspect **Buffer · Signed gap to red (%)**, **Spread · Signed yellow-red gap (%)** and **Slope · Signed change in yellow (%)**. The table displays absolute magnitudes. These fields keep the signs.
 
 ## Read the two tables
 
-**The upper table shows the last eligible close.** It holds the prior direction, a reference price, five targets and a momentum reading. The row labelled **实时价格** uses the previous positive-volume close. For the live quote, use the price axis.
+**The upper table shows the last eligible close.** It holds the prior direction, a reference price, five targets and a momentum reading. The row labelled **Last close** uses the previous positive-volume close. For the live quote, use the price axis.
 
 **The lower table follows the current bar.** Its checks can change as price moves through the band. Hover over a row to inspect the previous confirmed reading. On a reversal bar the lower table can already show the new direction while the upper table still shows the old one. Step forward one bar to see the update.
 
 ### Two prices and five targets
 
-The overlay tracks the close that confirmed the signal and the reference price used for the displayed levels. They normally coincide on a fresh opening. A direct reversal keeps the old reference by default and records its own confirmation close in **信号确认收价 C**. A new opening after a clear resets the reference.
+The overlay tracks the close that confirmed the signal and the reference price used for the displayed levels. They normally coincide on a fresh opening. A direct reversal keeps the old reference by default and records its own confirmation close in **C signal confirmation price**. A new opening after a clear resets the reference.
 
 With a hypothetical reference of 2,000, the target distances are 0.5%, 1%, 1.6%, 2.3% and 5.5%.
 
@@ -108,44 +108,44 @@ The default stop reference is EMA 233, offset 0.30% below the average for a long
 
 | Question | Data Window field |
 | --- | --- |
-| Which stop price is displayed? | 止损价签计算值 · 非触发价 |
-| When did the first stop marker appear? | 长线首次标记 C · 提醒 or the corresponding shorter-mode field |
-| When did the previous direction end? | 本根结束旧向 C. Check 本根确认新开 C on the same bar for a reversal. |
+| Which stop price is displayed? | Stop label value · For display |
+| When did the first stop marker appear? | C first long-term marker · Alert or the corresponding shorter-mode field |
+| When did the previous direction end? | C prior direction ended this bar. Check C opening confirmed this bar on the same bar for a reversal. |
 
-On consecutive eligible bars the label and the close-based threshold use moving-average values one bar apart. A first marker also depends on the direction persisting. A triggered marker can remain visible while the old direction is still active. Some parameter combinations change only the label. The tooltip on **止损状态** identifies the active behavior.
+On consecutive eligible bars the label and the close-based threshold use moving-average values one bar apart. A first marker also depends on the direction persisting. A triggered marker can remain visible while the old direction is still active. Some parameter combinations change only the label. The tooltip on **Stop** identifies the active behavior.
 
 ### Which stop mode is active?
 
 | Label in the settings | EMA for the label | Supports its own first marker at a 0.17% buffer | At a 0.50% buffer |
 | --- | ---: | --- | --- |
-| 短线 · short | 24 | Yes | Yes |
-| 中线 · medium | 52 | Yes | Yes |
-| 中长线 · medium-long | 104 | Yes | Label only |
-| 长线 · long | 233 | Standard marker | Standard marker |
+| Short-term | 24 | Yes | Yes |
+| Medium-term | 52 | Yes | Yes |
+| Medium-long | 104 | Yes | Label only |
+| Long-term | 233 | Standard marker | Standard marker |
 
-“Short” and “long” in this table describe the EMA period. Both can apply in either trading direction. For a shorter mode to drive its own marker, use a standard minute chart, 0.30% offsets on both sides, the default separation, slope, distance cap and tolerance, and keep both magnitude checks and the reversal reference enabled. Leave the 15-minute veto and **仅换价签** off. Outside those settings the shorter EMA can still supply the label, while the marker follows the long mode. The table describes the switches in version 0.4.4. Coverage varies by market and timeframe.
+“Short” and “long” in this table describe the EMA period. Both can apply in either trading direction. For a shorter mode to drive its own marker, use a standard minute chart, 0.30% offsets on both sides, the default separation, slope, distance cap and tolerance, and keep both magnitude checks and the reversal reference enabled. Leave the 15-minute veto and **Change label only · Keep long-term marker** off. Outside those settings the shorter EMA can still supply the label, while the marker follows the long mode. The table describes the switches in V4.4. Coverage varies by market and timeframe.
 
-With an active shorter mode, `非长线收盘首标 1 / 复位 -1*` reads 1 on the first marker, −1 on reset and 0 on other eligible closes. The stop label can disappear while a marker is lit. Hover over **止损状态** to see its calculated value.
+With an active shorter mode, `Alternative close* · First 1 / Reset -1` reads 1 on the first marker, −1 on reset and 0 on other eligible closes. The stop label can disappear while a marker is lit. Hover over **Stop** to see its calculated value.
 
 ### RSI markers and alerts
 
 The overlay can show a reduction marker when RSI 14 exceeds 70 during a long or falls below 30 during a short. Consecutive bars can qualify. The marker specifies no quantity.
 
-In an alert template, `{{time}}` is the signal bar's opening time and `{{timenow}}` is the alert execution time. **最近新开确认时间 · 毫秒** holds the latest opening confirmation time until the direction clears or a new direction opens.
+In an alert template, `{{time}}` is the signal bar's opening time and `{{timenow}}` is the alert execution time. **Latest opening confirmed (UTC ms)** holds the latest opening confirmation time until the direction clears or a new direction opens.
 
 ## Choose an alert
 
-Add the overlay, open **Create Alert**, select **Leslie 指标一号 0.4.4** under **Condition**, choose one event below and set the frequency to **Once Per Bar Close**. All ten conditions require a confirmed close with positive volume. The MACD pane draws its six event types separately.
+Add the overlay, open **Create Alert**, select **TideTurn Trend Following V4.4** under **Condition**, choose one event below and set the frequency to **Once Per Bar Close**. All ten conditions require a confirmed close with positive volume. The MACD pane draws its six event types separately.
 
 | What you want to detect | Conditions in the menu | When they fire |
 | --- | --- | --- |
-| Opening from flat | `C · 新开多` / `C · 新开空` | A new long or short starts without ending another direction on that bar |
-| Reversal | `C · 反手多` / `C · 反手空` | The old direction ends and the opposite one starts at the same close |
-| Return to flat | `C · 多头清空` / `C · 空头清空` | The corresponding direction ends with no replacement |
-| RSI reduction marker | `C · 多头减仓` / `C · 空头减仓` | Each eligible close satisfying the RSI rule |
-| First stop marker | `C · 首次止损标记` / `C · 非长线首次止损标记` | The standard long-period marker or the enabled shorter mode first becomes active |
+| Opening from flat | `C · Open long` / `C · Open short` | A new long or short starts without ending another direction on that bar |
+| Reversal | `C · Reverse to long` / `C · Reverse to short` | The old direction ends and the opposite one starts at the same close |
+| Return to flat | `C · Clear long` / `C · Clear short` | The corresponding direction ends with no replacement |
+| RSI reduction marker | `C · Scale out long` / `C · Scale out short` | Each eligible close satisfying the RSI rule |
+| First stop marker | `C · First stop marker` / `C · Alternative first stop marker` | The standard long-period marker or the enabled shorter mode first becomes active |
 
-For every change **into** a long direction you need both `C · 新开多` and `C · 反手多`. For every **end** of a long direction, use `C · 多头清空` and `C · 反手空`. Set up each condition separately. No alert is created by loading the script.
+For every change **into** a long direction you need both `C · Open long` and `C · Reverse to long`. For every **end** of a long direction, use `C · Clear long` and `C · Reverse to short`. Set up each condition separately. No alert is created by loading the script.
 
 TradingView runs a saved copy of the script, symbol, interval and inputs. Recreate an alert after changing those settings if you want it to follow the new setup. Historical markers do not send notifications retroactively. [TradingView alert documentation](https://www.tradingview.com/pine-script-docs/concepts/alerts/)
 
@@ -161,16 +161,16 @@ histogram = fast − slow
 
 | Symbol | Event | Condition at the close |
 | --- | --- | --- |
-| Red circle below | 零下金叉 | Histogram moves from nonpositive to positive, slow below zero |
-| Green triangle below | 零上金叉 | Same crossing, slow at or above zero |
-| Green circle above | 零上死叉 | Histogram moves from nonnegative to negative, slow at or above zero |
-| Red inverted triangle above | 零下死叉 | Same downward crossing, slow below zero |
-| Green diamond on zero | 快线上穿零轴 | Fast moves from nonpositive to positive |
-| Red cross on zero | 快线下穿零轴 | Fast moves from nonnegative to negative |
+| Red circle below | Bullish cross below zero | Histogram moves from nonpositive to positive, slow below zero |
+| Green triangle below | Bullish cross above zero | Same crossing, slow at or above zero |
+| Green circle above | Bearish cross above zero | Histogram moves from nonnegative to negative, slow at or above zero |
+| Red inverted triangle above | Bearish cross below zero | Same downward crossing, slow below zero |
+| Green diamond on zero | Fast crosses above zero | Fast moves from nonpositive to positive |
+| Red cross on zero | Fast crosses below zero | Fast moves from nonnegative to negative |
 
 The first four events compare the two lines. The final two compare the fast line with zero. Both kinds can occur on one bar, as they do in the opening example.
 
-The lines and histogram can update live. For confirmed values, use the eleven fields prefixed **收盘_**. They contain three numerical readings, a strength flag, six event flags and a UTC timestamp in milliseconds. An empty event field means the result is unavailable. A 0 means the bar was checked without that event, and a 1 records the event.
+The lines and histogram can update live. For confirmed values, use the eleven fields prefixed **Close_**. They contain three numerical readings, a strength flag, six event flags and a UTC timestamp in milliseconds. An empty event field means the result is unavailable. A 0 means the bar was checked without that event, and a 1 records the event.
 
 ### Why the two momentum displays can disagree
 
@@ -179,6 +179,8 @@ The upper table compares signed histogram values between eligible closes. The pa
 For a concrete example, inspect the [annotated five-minute series](README.md) and [reproduce the three timestamps](RESEARCH.en.md#trace-the-three-closes). The fast line can cross below the slow line well before it becomes negative.
 
 ## Development history
+
+Trend Following V4.4 and MACD V2.3 are the public names for the existing calculations. The English and Chinese editions use the same signal rules.
 
 Our first attempts to reproduce the chart exposed a limitation of screenshots. A finished chart contains prices, labels and symbols, but it can hide the order in which they appeared. That observation shaped the way we built and checked each release.
 
@@ -190,33 +192,33 @@ For example, the lower table could go flat while the upper table still showed th
 
 An early branch, B, evaluated touches using the wick. Branch C advanced on the close. A bar that crossed a level and then recovered gave the two approaches different inputs. The current overlay uses C and retains B in the source for comparison.
 
-### Versions 0.3.1 through 0.3.3
+### Stop markers and reversals
 
-**0.3.1 separated the stop display from the direction state.** Drawing the label, retaining a triggered marker, clearing the signal and removing the old price from the upper table became distinct operations. A price could remain visible after its direction ended.
+**We separated the stop display from the direction state.** Drawing the label, retaining a triggered marker, clearing the signal and removing the old price from the upper table became distinct operations. A price could remain visible after its direction ended.
 
-**0.3.2 fixed an early reset.** A direct reversal and a clear followed by a new opening can both turn a long into a short. In a direct reversal the old reference and an already active marker can carry over. A clear resets the state before the next reference is established.
+**We fixed an early reset.** A direct reversal and a clear followed by a new opening can both turn a long into a short. In a direct reversal the old reference and an already active marker can carry over. A clear resets the state before the next reference is established.
 
-**0.3.3 corrected premature reversals.** We varied only the buffer on the same price sequence. An earlier implementation could still reverse on the same early bar when we raised the threshold. We changed the order of the checks. The old direction must first reach the opposing buffer. Only then can the opposite candidate cause a direct reversal.
+**We corrected premature reversals.** We varied only the buffer on the same price sequence. An earlier implementation could still reverse on the same early bar when we raised the threshold. We changed the order of the checks. The old direction must first reach the opposing buffer. Only then can the opposite candidate cause a direct reversal.
 
-### Versions 0.4.1 and 0.4.2
+### A standalone overlay and bar-by-bar checks
 
-In side-by-side comparisons, overlapping chart elements made it difficult to tell which indicator supplied a label. Version 0.4.1 brought the lines, labels, tables and direction changes into a standalone overlay.
+In side-by-side comparisons, overlapping chart elements made it difficult to tell which indicator supplied a label. We brought the lines, labels, tables and direction changes into a standalone overlay.
 
-For 0.4.2, we fixed the parameters, time window and expected sequence of closed-bar states before inspecting the comparison chart. Quiet stretches were useful too. A long period with the same direction can expose repeated opening events. We also kept the precision used for comparisons separate from the rounded display so that two identical-looking percentages could be checked against their actual thresholds.
+We then fixed the parameters, time window and expected sequence of closed-bar states before inspecting the comparison chart. Quiet stretches were useful too. A long period with the same direction can expose repeated opening events. We also kept the precision used for comparisons separate from the rounded display so that two identical-looking percentages could be checked against their actual thresholds.
 
-### Versions 0.4.3 and 0.4.4
+### Trend Following V4.4
 
-Version 0.4.3 addressed the four stop modes. Previously, a different price label could appear while first-marker logic still followed the longest period. We separated the threshold, first marker and reset for supported settings and kept a label-only option for comparison.
+An earlier revision addressed the four stop modes. Previously, a different price label could appear while first-marker logic still followed the longest period. We separated the threshold, first marker and reset for supported settings and kept a label-only option for comparison.
 
-Version 0.4.4 focused on readability. On smaller charts the tables could meet in the middle and labels could cover the latest candle. The controls now let users move the tables and adjust the font and row height. Entry and target labels extend farther to the right, with a separate offset for the stop label. Direction logic and alert conditions carry over from 0.4.3.
+The current overlay layout grew out of a readability problem. On smaller charts the tables could meet in the middle and labels could cover the latest candle. The controls now let users move the tables and adjust the font and row height. Entry and target labels extend farther to the right, with a separate offset for the stop label. Direction logic and alert conditions carry over from the previous revision.
 
 **Known limitation.** In one comparison on an hourly ETHUSDT perpetual chart, the first stop markers in the short and medium modes appeared one bar later than the reference. Check the threshold, the first-marker field and the direction on adjacent bars when investigating a discrepancy. Exact equivalence across settings and markets remains unverified.
 
-### MACD 0.1.0
+### MACD V2.3
 
 We compared fast, slow and histogram values across intervals, then followed each of the six symbols across adjacent frames. Some symbols appeared on the previous bar only after the next one closed. The final image hid that delay.
 
-That is why **确认当根** places markers on the confirmation bar by default. **原图对照** moves only the shapes back one bar for visual comparison. Both modes export the same confirmed values and timestamps. The Python implementation stores no chart coordinates.
+That is why the default **Confirmation bar** setting draws each event when it is confirmed. **Compare (one bar earlier)** moves only the shapes back one bar for visual comparison. Both modes export the same confirmed values and timestamps. The Python implementation stores no chart coordinates.
 
 ## Five-minute research
 
@@ -261,10 +263,10 @@ Next time you see a symbol, move the crosshair back one bar and step forward. Wh
 | Observation | Check first |
 | --- | --- |
 | The upper table still shows the previous direction | Compare the current close in the Data Window with the upper table on the next bar. The lower table can preview a direction that disappears before the close. |
-| The current direction differs from the buffer arrow | The arrow is a threshold display. Inspect `开仓方向 C` for the retained state and `本根确认新开 C` for an opening event. |
+| The current direction differs from the buffer arrow | The arrow is a threshold display. Inspect `C active direction` for the retained state and `C opening confirmed this bar` for an opening event. |
 | An opening time keeps repeating | Pair the latest confirmation timestamp with a nonzero opening event. The timestamp can persist on holding bars and clear on a reset. Table tooltips use Beijing time. The examples use UTC. |
 | No MACD flags appear | Verify that at least 600 earlier chart bars are loaded and that the current bar has closed. Blank and zero carry different meanings. |
-| A symbol looks one bar early | Set **标记位置** to **确认当根** and inspect the `收盘_` fields. The optional shift affects only the symbols. |
+| A symbol looks one bar early | Set **Marker position** to **Confirmation bar** and inspect the `Close_` fields. The optional shift affects only the symbols. |
 | A target is checked before an entry could have filled | The full signal bar contributes to the extreme. Inspect the event time and keep any execution record separate. |
 | An alert misses a reversal | Opening from flat and reversing have separate conditions. Check the [alert pairs](#choose-an-alert) and the saved input settings. |
 | Python and the chart disagree | Match the exchange, spot or perpetual symbol, candle type, interval, start time, UTC boundary and zero-volume policy. [Input contract](RESEARCH.en.md#check-a-macd-event) |

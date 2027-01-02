@@ -60,7 +60,7 @@ def config(payload):
        step=.001,tick=.01,min_value=20.,max_qty=2000.,
        tiers=[[50000,.004],[600000,.005],[3000000,.0065],[12000000,.01],[50000000,.02],[65000000,.025]],
        execution='5m close signal. Next minute open with adverse slippage. Targets in bp from fill, require 1 tick through. Fees and offset in fractions. Funding at settlement for prior position, previous mark if missing.',
-       revision='ETH5LAB 1.1 基于 Leslie 1.0R。开仓最低名义 20 USDT，仅减仓豁免。逐仓强平按标记价分钟极值检查，损失按剩余初始保证金估算。合约限制与维持保证金为代理，非逐日历史档位。',
+       revision='ETH5LAB 1.1 沿用 1.0R 成交模型。开仓最低名义 20 USDT，仅减仓豁免。逐仓强平按标记价分钟极值检查，损失按剩余初始保证金估算。合约限制与维持保证金为代理，非逐日历史档位。',
        path_protocol='Fixed before scoring. Mark risk precedes ordinary intraminute exit. Optional user-supplied tick paths can resolve price order when there is no mark risk or funding conflict. Otherwise active stop first on two touches; allow TP then BE stop in same minute. No selecting order by subsequent PnL. Pending market close precedes ordinary TP if at same open.',
        tier_ref='https://www.binance.com/en/support/announcement/detail/aa735cd2d8bd4e7bb092179cf086e486',
        market='Binance USD-M ETHUSDT perpetual',interval='5m',timestamps='UTC; open seconds, instructions at close, [start,end); funding ms',sample=window)

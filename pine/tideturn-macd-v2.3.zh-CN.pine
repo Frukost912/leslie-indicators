@@ -1,5 +1,5 @@
 //@version=6
-indicator("Leslie MACD 0.1.0", overlay=false, precision=2, explicit_plot_zorder=true)
+indicator("TideTurn MACD V2.3", overlay=false, precision=2, explicit_plot_zorder=true)
 
 // 对照开关只控制六个图形的位置。仅「收盘_」字段供策略使用。
 viewMode = input.string("确认当根", "标记位置", options=["确认当根", "原图对照（前移一根）"], tooltip="对照模式只在交叉收盘后把图形画到左一根。回测及导出请只用「收盘」字段，禁止使用「仅图示」列。", display=display.none)

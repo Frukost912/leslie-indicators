@@ -52,7 +52,7 @@ def step(old,v,k=(.001,.17,.006,5.),so=True,go=True,lp=.3,sp=.3):
     passed=py and ci is not None and abs(g)<=cap and sg and gg and (not so or sign*s>=0) and (not go or sign*z>=0) and base==sign and outside
     sig=sign if passed else 0
     crossed=bool(old.d and old.d*g<=-buf)
-    # 0.3.3 上表取更新前快照。兼容保留的旧列是假定同一方向下立即显示，不用于代替旧版独立运算。
+    # 上表取更新前快照。兼容保留的旧列是假定同一方向下立即显示，不用于代替旧版独立运算。
     d=sig if not old.d or crossed else old.d
     ref=(old.ref if old.d else c) if d else None
     stay=bool(d and d==old.d and old.ref is not None)

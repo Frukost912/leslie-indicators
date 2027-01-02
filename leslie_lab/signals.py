@@ -1,4 +1,4 @@
-"""Closed 5m bars only. Leslie 0.4.4 C + 0.1.0 MACD, strategy specification 1.0.
+"""Closed 5m bars only. TideTurn Trend Following V4.4 C + MACD V2.3, strategy specification 1.0.
 
 Feed one continuous stream per instance, UTC open seconds. Calling step means the
 bar has been confirmed at t+300. An entry is an instruction for later execution.
@@ -88,7 +88,7 @@ class Signals:
         self.waiting = self.was_outside = False
 
     def _macd(self, c):
-        # Keep the 0.1.0 EMA update order and classify H separately from F,L.
+        # Keep the V2.3 EMA update order and classify H separately from F,L.
         pf, ps, ph = self.fast, self.slow, self.hist
         self.a = _ema(c, self.a, 34)
         self.b = _ema(c, self.b, 55)

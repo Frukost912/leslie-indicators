@@ -33,7 +33,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(p.confirmed_ms,b.end_ms)
         self.assertEqual(p.events,("零上金叉","快线上穿零轴"))
         self.assertEqual(len(p.fields()),11)
-        self.assertEqual(set(p.fields()),set(re.findall(r'"(收盘_[^"]+)"', (Path(__file__).parent/"pine"/"leslie-macd.pine").read_text())))
+        self.assertEqual(set(p.fields()),set(re.findall(r'"(收盘_[^"]+)"', (Path(__file__).parent/"pine"/"tideturn-macd-v2.3.zh-CN.pine").read_text())))
         self.assertNotIn("marker_open_utc",p.row())
         self.assertEqual(p.fields()["收盘_确认UTC毫秒"], b.end_ms)
         self.assertEqual(p.row()["收盘UTC"],p.row()["收盘确认UTC"])
@@ -107,7 +107,7 @@ class Tests(unittest.TestCase):
                 read(dict(bad,close=1800,volume=1))
 
     def test_visual_isolation(self):
-        src=(Path(__file__).parent/"pine"/"leslie-macd.pine").read_text()
+        src=(Path(__file__).parent/"pine"/"tideturn-macd-v2.3.zh-CN.pine").read_text()
         body,visual=src.split("// 下方仅用于目视比对")
         self.assertNotRegex(src,r'request\.|lookahead|strategy\(|alert\(|\[\s*-')
         self.assertFalse("offset=" in body)

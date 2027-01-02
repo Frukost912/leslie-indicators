@@ -1,0 +1,64 @@
+//@version=6
+indicator("TideTurn MACD V2.3", overlay=false, precision=2, explicit_plot_zorder=true)
+
+// The comparison switch only moves the six symbols. Use the Close_ fields for strategy inputs.
+viewMode = input.string("Confirmation bar", "Marker position", options=["Confirmation bar", "Compare (one bar earlier)"], tooltip="After a cross is confirmed at the close, comparison mode draws its symbol one bar to the left. For backtests and exports, use Close_ fields only. Exclude Visual_ fields.", display=display.none)
+showLive = input.bool(true, "Show live MACD lines and histogram", tooltip="The current lines and histogram may change before the close. This preview leaves event timing and Data Window values unchanged.", display=display.none)
+posGrow = input.color(#26A69A, "Positive, growing", group="Bullish momentum colors")
+posFade = input.color(#B2DFDB, "Positive, fading", group="Bullish momentum colors")
+negGrow = input.color(#FF5252, "Negative, growing", group="Bearish momentum colors")
+negFade = input.color(#FFCDD2, "Negative, fading", group="Bearish momentum colors")
+
+// Update recursively on standard time bars at the chart interval. Event checks use only closed bars from this timeframe.
+fast = ta.ema(close, 34) - ta.ema(close, 55)
+slow = ta.ema(fast, 21)
+hist = fast - slow
+stronger = math.abs(hist) > math.abs(hist[1])
+closed = barstate.isconfirmed and not na(close) and not na(time_close)
+ready = closed and bar_index >= 600 and not na(hist[1])
+up = ready and hist[1] <= 0 and hist > 0
+dn = ready and hist[1] >= 0 and hist < 0
+e1 = up and slow < 0
+e2 = up and slow >= 0
+e3 = dn and slow >= 0
+e4 = dn and slow < 0
+e5 = ready and fast[1] <= 0 and fast > 0
+e6 = ready and fast[1] >= 0 and fast < 0
+
+// These four plots preview the current bar. Separate close fields feed the Data Window.
+showBar = closed or (showLive and not barstate.isconfirmed and not na(close))
+hline(0, "Zero", color=color.new(#9598A1, 55), linestyle=hline.style_dotted, editable=false)
+plot(showBar and stronger ? hist : na, "MACD momentum rising", color=hist >= 0 ? posGrow : negGrow, style=plot.style_columns, display=display.all - display.data_window)
+plot(showBar and not stronger ? hist : na, "MACD momentum fading", color=hist >= 0 ? posFade : negFade, style=plot.style_columns, display=display.all - display.data_window)
+plot(showBar ? fast : na, "Fast", color=#FFFFFF, linewidth=1, display=display.all - display.data_window)
+plot(showBar ? slow : na, "Slow", color=#FDD835, linewidth=2, display=display.all - display.data_window)
+
+// No offset in the data layer. Blank means unavailable, 0 means no event on a confirmed bar, 1 means an event on a confirmed bar.
+plot(ready ? fast : na, "Close_Fast", display=display.data_window, precision=10, editable=false)
+plot(ready ? slow : na, "Close_Slow", display=display.data_window, precision=10, editable=false)
+plot(ready ? hist : na, "Close_Histogram", display=display.data_window, precision=10, editable=false)
+plot(ready ? (stronger ? 1 : 0) : na, "Close_Stronger", display=display.data_window, precision=0, editable=false)
+plot(ready ? (e1 ? 1 : 0) : na, "Close_Bullish cross below zero", display=display.data_window, precision=0, editable=false)
+plot(ready ? (e2 ? 1 : 0) : na, "Close_Bullish cross above zero", display=display.data_window, precision=0, editable=false)
+plot(ready ? (e3 ? 1 : 0) : na, "Close_Bearish cross above zero", display=display.data_window, precision=0, editable=false)
+plot(ready ? (e4 ? 1 : 0) : na, "Close_Bearish cross below zero", display=display.data_window, precision=0, editable=false)
+plot(ready ? (e5 ? 1 : 0) : na, "Close_Fast crosses above zero", display=display.data_window, precision=0, editable=false)
+plot(ready ? (e6 ? 1 : 0) : na, "Close_Fast crosses below zero", display=display.data_window, precision=0, editable=false)
+plot(ready ? time_close : na, "Close_Confirmed UTC ms", display=display.data_window, precision=0, editable=false)
+
+// Visual comparison only. Ignore these symbols as event inputs. Their offset leaves the calculations above unchanged.
+compare = viewMode == "Compare (one bar earlier)"
+shift = compare ? -1 : 0
+plotshape(e1, "Visual_Bullish cross below zero", shape.circle, location.bottom, #F23645, offset=shift, size=size.tiny, display=display.pane, editable=false)
+plotshape(e2, "Visual_Bullish cross above zero", shape.triangleup, location.bottom, #4CAF50, offset=shift, size=size.tiny, display=display.pane, editable=false)
+plotshape(e3, "Visual_Bearish cross above zero", shape.circle, location.top, #4CAF50, offset=shift, size=size.tiny, display=display.pane, editable=false)
+plotshape(e4, "Visual_Bearish cross below zero", shape.triangledown, location.top, #F23645, offset=shift, size=size.tiny, display=display.pane, editable=false)
+plotshape(e5 ? 0.0 : na, "Visual_Fast crosses above zero", shape.diamond, location.absolute, #4CAF50, offset=shift, size=size.tiny, display=display.pane, editable=false)
+plotshape(e6 ? 0.0 : na, "Visual_Fast crosses below zero", shape.xcross, location.absolute, #F23645, offset=shift, size=size.tiny, display=display.pane, editable=false)
+var table warning = table.new(position.top_right, 1, 1)
+if barstate.islast
+    if compare or bar_index < 600
+        msg = (compare ? "Comparison only. Symbols shifted one bar left. Use close fields." : "") + (bar_index < 600 ? "  Fewer than 600 prior bars" : "")
+        table.cell(warning, 0, 0, msg, text_color=color.white, bgcolor=#AC4000, text_size=size.small)
+    else
+        table.clear(warning, 0, 0, 0, 0)

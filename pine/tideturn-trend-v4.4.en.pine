@@ -1,0 +1,498 @@
+//@version=6
+indicator("TideTurn Trend Following V4.4", overlay=true, behind_chart=false, max_labels_count=300, max_lines_count=36, max_boxes_count=12)
+// Standard BINANCE ETHUSDT candles. Market data only. C retains the existing state machine. B remains for code comparison.
+// Both language editions share the same signal and alert conditions.
+// Top shows the previous close. Bottom can change live. Hover for prior values and limitations. Some first stop markers outside long-term mode still differ.
+tablesOnly = input.bool(false, "Show tables only", group="Display", display=display.none)
+showMA = input.bool(true, "Three EMAs", group="Display", display=display.none)
+showMarks = input.bool(true, "Open, reverse and clear signals", group="Display", display=display.none)
+showCuts = input.bool(true, "Scale-out markers using active direction and RSI 14", group="Display", display=display.none)
+showLevels = input.bool(true, "Reference entry, stop and five targets", group="Display", display=display.none)
+labelShift = input.int(35, "Entry and TP offset in bars (negative moves left)", minval=-120, maxval=120, group="Display", tooltip="By default, lines run from the signal bar to 35 bars beyond the latest bar. Allow about 120 pixels of extra space on the right for text. The stop label sits two bars beyond the latest bar.", display=display.none)
+boardSide = input.string("Left", "Table position", options=["Left", "Right"], group="Tables", tooltip="Moves both tables together. Collapse the chart legend if it overlaps the top left table.", display=display.none)
+boardSize = input.string("Standard", "Table size", options=["Compact", "Standard", "Large", "Custom"], group="Tables", tooltip="Standard uses generous spacing and size 14 type. Compact uses 11 and Large uses 16. Collapse the legend if it overlaps the top table. On a short chart, select Compact or drag the pane divider down.", display=display.none)
+panelHue = input.color(#7547AA, "Header and label color", group="Tables", tooltip="Applies to the first column of the top table and the header row of the bottom table. Set transparency below.", display=display.none)
+headerAlpha = input.int(50, "Header and label transparency (%)", minval=0, maxval=100, step=5, group="Tables", tooltip="Higher values make the header and label backgrounds more transparent. Text, status icons, direction colors and other cells stay the same.", display=display.none)
+panelAlpha = input.int(35, "Body background transparency (%)", minval=0, maxval=100, step=5, group="Tables", tooltip="Applies to the remaining text and status cells. 0 is opaque and 100 is fully transparent. Headers and labels have a separate setting.", display=display.none)
+showTop = input.bool(true, "Top table · Previous close", group="Tables", display=display.none)
+showBot = input.bool(true, "Bottom table · Entry monitor", group="Tables", display=display.none)
+detail = input.bool(false, "Show filter values to six decimal places", group="Tables", display=display.none)
+rowHeight = input.float(3.50, "Custom row height (% of chart)", minval=1.6, maxval=5.0, step=0.05, group="Tables", tooltip="Select Custom table size to use this setting. Reduce the height if the tables overlap. With a single table you can use taller rows.", display=display.none)
+font = input.int(14, "Custom font size", minval=8, maxval=18, group="Tables", display=display.none)
+enableBand = input.bool(false, "White-yellow band* · Aligned EMAs on this chart", group="Experimental display · Confirmed signals unchanged", display=display.none)
+enableZones = input.bool(false, "5/15/30/60m bands* · Closed higher timeframes only", group="Experimental display · Confirmed signals unchanged", display=display.none)
+enableTint = input.bool(false, "Candle colors* · Confirmed direction, colors under review", group="Experimental display · Confirmed signals unchanged", display=display.none)
+enableProgress = input.bool(true, "Target checks and max move* · Include signal bar, reset on reversal", group="Experimental display · Confirmed signals unchanged", display=display.none)
+enableMotion = input.bool(true, "Momentum* · MACD histogram change for reference", group="Experimental display · Confirmed signals unchanged", display=display.none)
+showTrend = input.bool(true, "Trend row* · Live, independent of the closed 15m filter", group="Experimental display · Confirmed signals unchanged", display=display.none)
+compareOldTP = input.bool(false, "Inactive targets* · Compare pre-reversal levels", group="Experimental display · Confirmed signals unchanged", display=display.none)
+test15 = input.bool(false, "1m chart only · Block fresh entries against closed 15m trend*", group="Experimental filter · Changes signals", tooltip="From flat, a bullish closed 15m trend blocks new shorts and a bearish trend blocks new longs. Neutral trends, reversals, active directions and other chart intervals are unaffected. The trend row uses a separate interval.", display=display.none)
+floorGap = input.float(0.17, "Buffer for C resets and reversals (%)", minval=0.01, step=0.001, group="Parameters", display=display.none)
+floorGlue = input.float(0.001, "Minimum EMA spread (%)", minval=0.001, step=0.001, group="Parameters", display=display.none)
+floorSlope = input.float(0.006, "Minimum slope (%)", minval=0.001, step=0.001, group="Parameters", display=display.none)
+capGap = input.float(5.0, "Maximum deviation (%)", minval=0.1, step=0.1, group="Parameters", display=display.none)
+useSlope = input.bool(true, "Check slope magnitude", group="Model C", display=display.none)
+useGlue = input.bool(true, "Check EMA spread magnitude", group="Model C", display=display.none)
+offsetUnits = input.int(10000, "Shared test margin* · 1e-12 percentage points per unit", minval=0, group="Model C", display=display.none)
+keepReference = input.bool(true, "Keep top reference on direct reversals*", group="Model C", display=display.none)
+longPct = input.float(0.30, "Long-term stop for longs (%)", minval=0.1, maxval=1.0, step=0.01, group="Model C", display=display.none)
+shortPct = input.float(0.30, "Long-term stop for shorts (%)", minval=0.1, maxval=1.0, step=0.01, group="Model C", display=display.none)
+trendTf = input.timeframe("15", "Trend row timeframe · 15m filter stays fixed", display=display.none)
+tagMode = input.string("Long-term", "Stop mode · Label and marker", options=["Short-term", "Medium-term", "Medium-long", "Long-term"], group="Display", tooltip="Default is Long-term. Other modes support first markers on standard minute charts for any symbol with both stops at 0.30% and other signal inputs at defaults. Only ETHUSDT 1m has direct comparison evidence. A 0.17% buffer supports Short-term, Medium-term and Medium-long. A 0.50% buffer supports only Short-term and Medium-term. Other settings change only the label. Mode selection preserves openings, resets, reversals and their alerts.", display=display.none)
+tagOnly = input.bool(false, "Change label only · Keep long-term marker", group="Display", tooltip="Enable to match the older behavior. Hover over the bottom stop row to check marker mode. Other modes have a separate Alternative first stop marker alert.", display=display.none)
+
+bool calibrated = syminfo.prefix == "BINANCE" and syminfo.ticker == "ETHUSDT" and chart.is_standard
+bool traded = volume > 0
+bool commit = barstate.isconfirmed and traded
+bool live = not barstate.isconfirmed and traded
+
+// Intrabar previews update continuously. Only closed bars with trades advance the state.
+var float lastY = na
+var float lastR = na
+var int count = 0
+float y = na(lastY) ? close : lastY + (close - lastY) * 2 / 170
+float r = na(lastR) ? close : lastR + (close - lastR) * 2 / 234
+float gap = (close - r) * 100 / r
+float spread = (y - r) * 100 / r
+float slope = na(lastY) ? 0.0 : (y - lastY) / lastY * 100
+int signDir = gap > 0 ? 1 : -1
+// Convert percentage magnitudes to integers before comparing. The margin and equality rules model the observed behavior.
+gate(float v, float cutoff) =>
+    math.round(math.abs(v) * 1e12) > math.round(cutoff * 1e12) + offsetUnits
+gluePass(float a) => not useGlue or gate(a, floorGlue)
+slopePass(float k) => not useSlope or gate(k, floorSlope)
+bufferDir(float g) => g <= -floorGap ? -1 : 1
+float cci89 = ta.cci(traded ? close : na, 89)
+int sideYR = y > r ? 1 : y < r ? -1 : 0
+bool sameSide = sideYR * (close - r) > 0
+bool cciPass = not na(cci89) and sideYR * cci89 > -100
+int base = sameSide and cciPass ? sideYR : 0
+bool inside = close >= math.min(y, r) and close <= math.max(y, r)
+bool ready = traded and not na(lastY) and lastY > 0 and r > 0 and not na(cci89)
+bool glueOK = gluePass(spread) and (not useGlue or signDir * spread >= 0)
+bool slopeOK = slopePass(slope) and (not useSlope or signDir * slope >= 0)
+bool passed = ready and math.abs(gap) <= capGap and glueOK and slopeOK and base == signDir and not inside
+// One observed entry block per side on a 1m chart with no active direction. Off by default. Reversals, ongoing directions and resets are unaffected.
+// Shift one bar in the source timeframe. Every lower-timeframe bar sees only a completed 15m bar.
+confirmed15() =>
+    float src15 = volume > 0 ? close : na
+    float a15 = ta.ema(src15, 144)[1]
+    float b15 = ta.ema(src15, 169)[1]
+    float d15 = ta.ema(src15, 233)[1]
+    a15 > b15 and b15 > d15 ? 1 : a15 < b15 and b15 < d15 ? -1 : 0
+bool eligible15 = timeframe.isminutes and timeframe.multiplier == 1
+int prior15 = eligible15 ? request.security(syminfo.tickerid, "15", confirmed15(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on) : 0
+var int previousC = 0
+int rawCandidate = passed ? signDir : 0
+bool veto15 = test15 and eligible15 and previousC == 0 and rawCandidate * prior15 == -1
+int candidate = veto15 ? 0 : rawCandidate
+bool oldPass = traded and math.abs(gap) >= floorGap and math.abs(gap) <= capGap and signDir * spread >= floorGlue and signDir * slope >= floorSlope
+int legacy = oldPass ? signDir : 0
+
+level(int s, float red) => red * (1 - s * 0.003)
+longLevel(int s, float red) => red * (1 - s * (s == 1 ? longPct : shortPct) / 100)
+tighten(int s, float old, float red) => s == 1 ? math.max(old, level(s, red)) : math.min(old, level(s, red))
+favorable(int s, float old) => s == 1 ? math.max(old, high) : math.min(old, low)
+touched(int s, float linePrice) => s == 1 ? low <= linePrice : high >= linePrice
+
+// Two independent calls retain their own prior state. Process the old signal before allowing a new one on the same bar.
+engine(simple bool wick, float priorRed, int sig, float dist, bool confirmed) =>
+    var int side = 0
+    var int lastSide = 0
+    var int origin = na
+    var int confirmedAt = na
+    var int repeatKind = 0
+    var float entry = na
+    var float initial = na
+    var float tag = na
+    var float lockPrice = na
+    var float signalPeak = na
+    var float afterPeak = na
+    var int ended = 0
+    var int opened = 0
+    float trigger = wick and side != 0 ? tighten(side, lockPrice, priorRed) : na
+    bool crossed = side != 0 and (wick ? touched(side, trigger) : side * dist <= -floorGap)
+    if confirmed
+        ended := 0
+        opened := 0
+        if side != 0
+            if crossed or (wick and sig == -side)
+                ended := side
+                side := 0
+                origin := na
+                confirmedAt := na
+                repeatKind := 0
+                entry := na
+                initial := na
+                lockPrice := na
+                signalPeak := na
+                afterPeak := na
+            else
+                lockPrice := trigger
+                afterPeak := favorable(side, afterPeak)
+        if side == 0 and sig != 0 and not na(priorRed)
+            side := sig
+            opened := sig
+            repeatKind := lastSide == sig ? (ended == sig ? 2 : 1) : 0
+            lastSide := sig
+            origin := time
+            confirmedAt := time_close
+            entry := close
+            initial := wick ? level(side, priorRed) : longLevel(side, priorRed)
+            lockPrice := wick ? initial : na
+            signalPeak := favorable(side, entry)
+            afterPeak := entry
+        // After bar i closes, the next bar displays a level based on EMA233[i-1]. It can retreat without changing the decision line.
+        tag := side == 0 ? na : wick ? level(side, priorRed) : longLevel(side, priorRed)
+    [side, origin, confirmedAt, repeatKind, entry, initial, tag, signalPeak, afterPeak, trigger, crossed, ended, opened]
+
+[bs, bt, bc, br, be, bi, bd, bp, ba, bLine, bCross, bEnd, bOpen] = engine(true, lastR, legacy, gap, commit)
+[cs, ct, cc, cr, ce, ci, cd, cp, ca, cLine, cCross, cEnd, cOpen] = engine(false, lastR, candidate, gap, commit)
+// C tracks two prices. A reversal confirms at ce. With default settings cRef resets only on the first opening or a new opening after a reset.
+var float cRef = na
+if commit
+    previousC := cs
+    if cs == 0
+        cRef := na
+    else if cOpen != 0 and (cEnd == 0 or not keepReference or na(cRef))
+        cRef := ce
+    lastY := y
+    lastR := r
+    count += 1
+bool diff = bs != cs or nz(bt, 0) != nz(ct, 0) or br != cr or bEnd != cEnd or bOpen != cOpen or (bs != 0 and cs != 0 and be != cRef)
+float bNow = live and bs != 0 ? favorable(bs, ba) : ba
+// On closed bar t, the top table shows the last traded close. cd[1] uses R[t-2] for the long-term level and can retreat.
+// The bottom table updates first on t. Old prices, labels and direction remain visible through this bar and switch on the next bar.
+int topSide = nz(cs[1], 0)
+float topRef = cRef[1]
+float topEntry = ce[1]
+float topTag = cd[1]
+float topNow = live and topSide != 0 ? favorable(topSide, ca[1]) : ca[1]
+float topQuoted = ta.valuewhen(commit, close, 0)[1]
+// The long-term check at this close uses the previous red EMA and affects the next bar. Wick, label and buffer rules are separate.
+// A first marker needs direction continuity. Once triggered, it persists until flat, even through a direct reversal.
+var bool cMarked = false
+var bool cDue = false
+bool continues = topSide != 0 and cs == topSide and not na(topRef)
+bool eligibleMark = (cs != 0 and cMarked) or (continues and cDue)
+bool cFirstMark = commit and eligibleMark and not cMarked
+bool cReset = commit and cs == 0 and cMarked
+if commit
+    cMarked := eligibleMark
+    cDue := continues and not na(cd) and cs * (close - cd) <= 0
+bool visibleMark = live ? eligibleMark : cMarked
+
+// Round only for display. Target offsets use basis points on a cent-based reference. Progress checks use unrounded levels.
+price(float x) => na(x) ? "—" : str.tostring(math.round(x * 100) / 100.0, "0.00")
+tp(float e, int s, int pts) => price(math.round(e * 100) * (10000 + s * pts) / 1000000.0)
+clockBj(int t, string fmt) => na(t) ? "—" : str.format_time(t, fmt, "Asia/Shanghai")
+// Cross-timeframe EMA order is for visual comparison.
+order3(float a, float b, float c) => a > b and b > c ? 1 : a < b and b < c ? -1 : 0
+tfOrder() =>
+    float src = volume > 0 ? close : na
+    order3(ta.ema(src, 144), ta.ema(src, 169), ta.ema(src, 233))
+int trend = request.security(syminfo.tickerid, trendTf, tfOrder(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_off)
+// Live eligibility is separate from confirmed direction. At the close the engine has already updated cs.
+int finalDir = not live ? cs : (cs == 0 or cs * gap <= -floorGap) ? candidate : cs
+var float prevGap = na
+var float prevGlue = na
+var float prevSlope = na
+var int prevBase = na
+var int prevTrend = na
+var int prevFinal = na
+var bool prevInside = false
+var int prevCandidate = na
+var int prevEvent = na
+var int prevAt = na
+var float prevHist = na
+var int motion = 0
+[fast, slow, hist] = ta.macd(traded ? close : na, 34, 55, 21)
+if commit
+    motion := hist > prevHist ? 1 : hist < prevHist ? -1 : 0
+    prevHist := hist
+
+
+// The overlay uses C only. Each event requires a bar that closed with positive volume.
+float w = ta.ema(traded ? close : na, 144)
+float strength = ta.rsi(traded ? close : na, 14)
+bool openedLong = commit and cOpen == 1 and cEnd == 0
+bool openedShort = commit and cOpen == -1 and cEnd == 0
+bool toLong = commit and cOpen == 1 and cEnd == -1
+bool toShort = commit and cOpen == -1 and cEnd == 1
+bool clearLong = commit and cEnd == 1 and cOpen == 0
+bool clearShort = commit and cEnd == -1 and cOpen == 0
+bool cutLong = commit and cs == 1 and strength > 70
+bool cutShort = commit and cs == -1 and strength < 30
+bool draw = not tablesOnly
+bool marks = draw and showMarks
+bool cuts = draw and showCuts
+int orderNow = order3(w, y, r)
+color sea = #008D79
+color rose = #C44059
+color amber = #E9AD38
+color ink = #EAF3FA
+color muted = #B2C7D9
+color gold = #FFD388
+color mint = #6DE9C9
+color coral = #FF929F
+tone(int s) => s == 1 ? mint : s == -1 ? coral : muted
+whiteLine = plot(draw and (showMA or enableBand) ? w : na, "White · EMA 144", color=showMA ? #E0EAF0 : na, linewidth=1, display=display.all-display.status_line)
+yellowLine = plot(draw and (showMA or enableBand) ? (traded ? y : lastY) : na, "Yellow · EMA 169", color=showMA ? #EDB442 : na, linewidth=2, display=display.all-display.status_line)
+plot(draw and showMA ? (traded ? r : lastR) : na, "Red · EMA 233", color=#E15D6A, linewidth=2, display=display.all-display.status_line)
+fill(whiteLine, yellowLine, color=draw and enableBand and orderNow != 0 ? color.new(orderNow == 1 ? sea : rose, 74) : na, title="White-yellow band on chart timeframe*")
+barcolor(draw and enableTint and cs != 0 ? (cs == 1 ? #26B499 : #D45365) : na, title="Confirmed direction colors*")
+plotshape(marks and clearLong, "Clear long", shape.xcross, location.abovebar, amber, text="End L", textcolor=gold, size=size.tiny, display=display.pane)
+plotshape(marks and clearShort, "Clear short", shape.xcross, location.belowbar, amber, text="End S", textcolor=gold, size=size.tiny, display=display.pane)
+plotshape(cuts and cutLong, "Scale out long", shape.circle, location.abovebar, #FA6779, size=size.tiny, display=display.pane)
+plotshape(cuts and cutShort, "Scale out short", shape.circle, location.belowbar, #3FCD94, size=size.tiny, display=display.pane)
+
+// These higher-timeframe bands are visual only. Each uses the preceding closed source bar.
+priorBand() =>
+    float src = volume > 0 ? close : na
+    [ta.ema(src, 144)[1], ta.ema(src, 169)[1], ta.ema(src, 233)[1]]
+var boxes = array.new_box()
+var guides = array.new_line()
+var tags = array.new_label()
+var points = array.from(50, 100, 160, 230, 550)
+var periods = array.from("5", "15", "30", "60")
+var int openIndex = na
+if commit
+    if cOpen != 0
+        openIndex := bar_index
+    else if cs == 0
+        openIndex := na
+bool active = topSide != 0 and not na(topRef)
+// Keep the confirmed price in the top table. Hiding the group intrabar leaves the state and events unchanged.
+// Anchor the active marker to the signal bar. Show it only once the top table has a confirmed price. Never turn a preview into an opening.
+bool groupVisible = active and finalDir != 0
+var label activeBadge = na
+var int badgeFor = na
+var int oldTpSide = 0
+var float oldTpEntry = na
+var bool lastFlip = false
+if commit
+    if cOpen != 0 or cs == 0
+        lastFlip := cOpen != 0 and cEnd != 0
+        oldTpSide := lastFlip ? topSide : 0
+        oldTpEntry := lastFlip ? topRef : na
+if marks and groupVisible and not na(cc[1]) and (na(badgeFor) or badgeFor != cc[1])
+    bool isLong = topSide == 1
+    string badgeText = (lastFlip[1] ? "Flip " : "") + (isLong ? "Long" : "Short")
+    activeBadge := label.new(ct[1], topEntry, badgeText, xloc=xloc.bar_time, yloc=isLong ? yloc.belowbar : yloc.abovebar, style=isLong ? label.style_label_up : label.style_label_down, color=isLong ? sea : rose, textcolor=color.white, size=size.tiny, tooltip="Confirmed at the signal bar close and drawn on that bar. Temporary hiding intrabar leaves the confirmed signal intact.")
+    badgeFor := cc[1]
+// Intrabar updates roll back drawings. Handle the current label only so historical signals remain visible after a reset.
+if barstate.islast and live and active and not groupVisible and not na(activeBadge) and badgeFor == cc[1]
+    label.delete(activeBadge)
+    activeBadge := na
+    badgeFor := na
+// At t, use the EMA two bars back for the label and the previous EMA for the close check. Read both before advancing the state.
+// Labels follow the top table. On a direct reversal, the bottom table changes first and the labels retain the previous direction.
+bool altTag = tagMode != "Long-term"
+int tagPeriod = tagMode == "Short-term" ? 24 : tagMode == "Medium-term" ? 52 : tagMode == "Medium-long" ? 104 : 233
+var float tagLast = na
+var float tagPrior = na
+float displayTag = not altTag ? topTag : active and not na(tagPrior) ? longLevel(topSide, tagPrior) : na
+// Outside supported settings, use the long-term marker. Alternative markers affect the bottom table and Data Window only. C direction, reference and alerts stay unchanged.
+bool modeInputs = chart.is_standard and timeframe.isminutes and longPct == 0.3 and shortPct == 0.3 and floorGlue == 0.001 and floorSlope == 0.006 and capGap == 5.0 and useSlope and useGlue and offsetUnits == 10000 and keepReference and not test15
+bool modeScope = (floorGap == 0.17 and (tagMode == "Short-term" or tagMode == "Medium-term" or tagMode == "Medium-long")) or (floorGap == 0.50 and (tagMode == "Short-term" or tagMode == "Medium-term"))
+bool modeOn = altTag and not tagOnly and modeInputs and modeScope
+float modeLine = modeOn and active and not na(tagLast) ? longLevel(topSide, tagLast) : na
+var bool modeDue = false
+var bool modeMarked = false
+// If the live direction disappears, withdraw the preview. Reveal a pending first marker only when the next close keeps the same direction.
+bool modeNext = (finalDir != 0 and modeMarked) or (active and finalDir == topSide and modeDue)
+bool modeFirst = modeOn and commit and modeNext and not modeMarked
+bool modeReset = modeOn and commit and finalDir == 0 and modeMarked
+if modeOn and commit
+    modeMarked := modeNext
+    modeDue := continues and not na(modeLine) and cs * (close - modeLine) <= 0
+bool shownMark = modeOn ? (live ? modeNext : modeMarked) : visibleMark
+string modeNote = modeOn ? "The label uses the EMA two bars back. The first marker compares this close with the previous EMA and appears on the next same-direction bar. Going flat resets it. While active, the stop label hides but the table retains its value. This marker has its own alert. Entry and exit alerts stay unchanged." : altTag ? "Only the label changes. The bottom table and alerts still follow long-term mode. Check the label-only option, timeframe and parameter limits." : "The long-term marker is independent of direction resets. First touch and label checks are separate."
+if commit and altTag
+    tagPrior := tagLast
+    tagLast := na(tagLast) ? close : tagLast + (close - tagLast) * 2 / (tagPeriod + 1)
+float best = topSide == 1 ? math.max(cp[1], ca[1]) : math.min(cp[1], ca[1])
+float runPct = active ? math.max(0.0, topSide * (best - topRef) * 100 / topRef) : na
+goalPrice(int pts) => math.round(topRef * 100) * (10000 + topSide * pts) / 1000000.0
+reached(int pts) => active and topSide * (best - topRef) * 10000 >= topRef * pts
+// Draw up to 4,999 bars back. Reserve 5,000 timestamps to keep incremental drawing within bounds.
+max_bars_back(time, 5000)
+guide(float value, string caption, color shade, int x0, int x1, bool dashed, bool stopLabel = false) =>
+    if not na(value)
+        // Keep the level unrounded. Display at most two decimals. The label extends right from the end of the dotted line.
+        string tagPriceText = str.tostring(math.round(value * 100) / 100.0, "0.##")
+        array.push(guides, line.new(x0, value, x1, value, color=color.new(shade, 32), style=line.style_dotted, width=dashed ? 1 : 2))
+        if not (stopLabel and modeOn and shownMark)
+            array.push(tags, label.new(x1, value, caption + " |  " + tagPriceText, style=label.style_label_left, color=color.new(shade, 10), textcolor=color.white, size=size.normal, tooltip="Top-table reference. Entry and stop levels are indicative. See the top table for target checks."))
+if barstate.islast
+    while array.size(boxes) > 0
+        box.delete(array.pop(boxes))
+    while array.size(guides) > 0
+        line.delete(array.pop(guides))
+    while array.size(tags) > 0
+        label.delete(array.pop(tags))
+if enableZones and draw
+    for tf in periods
+        if str.tonumber(tf) * 60 > timeframe.in_seconds()
+            [a, b, d] = request.security(syminfo.tickerid, tf, priorBand(), gaps=barmerge.gaps_off, lookahead=barmerge.lookahead_on)
+            int order = order3(a, b, d)
+            if barstate.islast and order != 0
+                color shade = order == 1 ? sea : rose
+                array.push(boxes, box.new(math.max(0, bar_index - 60), math.max(a, b), bar_index + 4, math.min(a, b), bgcolor=color.new(shade, 84), border_color=color.new(shade, 52), text=tf + "m*", text_size=size.tiny, text_color=tone(order), text_halign=text.align_right))
+if barstate.islast and draw and showLevels and groupVisible
+    int rightEdge = bar_index + labelShift
+    int leftEdge = math.max(0, math.max(bar_index - 4999, nz(openIndex[1], bar_index)))
+    int tip = math.max(leftEdge, rightEdge)
+    guide(topRef, "Entry", #A66A20, leftEdge, tip, false)
+    guide(displayTag, altTag ? tagMode + (modeOn ? " stop*" : " label only") : "Stop", topSide == 1 ? #F23645 : #66BB6A, math.max(0, bar_index - 1), bar_index + 2, false, true)
+    for i = 0 to 4
+        int pts = array.get(points, i)
+        guide(goalPrice(pts), "TP " + str.tostring(i + 1), topSide == 1 ? #66BB6A : #F23645, leftEdge, tip, true)
+    // Earlier charts retained old targets. Compare them separately from active lines and target checks.
+    if compareOldTP and nz(oldTpSide[1], 0) == -topSide and not na(oldTpEntry[1])
+        for j = 0 to 4
+            int oldPts = array.get(points, j)
+            float stale = math.round(oldTpEntry[1] * 100) * (10000 + oldTpSide[1] * oldPts) / 1000000.0
+            array.push(tags, label.new(math.max(0, bar_index - 60), stale, "Expired TP" + str.tostring(j+1) + "  " + price(stale), color=color.new(#273747, 25), textcolor=muted, style=label.style_label_right, size=size.tiny, tooltip="Old label for comparison after a reversal. The target has expired. Original retention time is unknown."))
+
+// Top table shows the previous close and bottom table shows the current bar. Tooltips include the prior close with positive volume.
+// Anchor both tables and size rows relative to the main chart. Leave room for the collapsed legend. The indicator pane has its own table.
+bool onLeft = boardSide == "Left"
+float cellH = boardSize == "Compact" ? 3.05 : boardSize == "Large" ? 3.55 : boardSize == "Custom" ? rowHeight : 3.50
+int cellFont = boardSize == "Compact" ? 11 : boardSize == "Large" ? 16 : boardSize == "Custom" ? font : 14
+var table upper = table.new(onLeft ? position.top_left : position.top_right, 3, 12)
+var table lower = table.new(onLeft ? position.bottom_left : position.bottom_right, 3, 11, frame_color=color.new(#DEE3F1, 68), frame_width=1, border_color=color.new(#FFFFFF, 10), border_width=1)
+color headerBg = color.new(panelHue, headerAlpha)
+color darkBg = color.new(#181B25, panelAlpha)
+color greenBg = color.new(#254628, panelAlpha)
+color failBg = color.new(#55212A, panelAlpha)
+color neutralText = #A3A6B1
+color fallText = #EF5350
+dirInk(int s) => na(s) or s == 0 ? neutralText : s == 1 ? #66BB6A : fallText
+dirIcon(int s) => na(s) ? "-" : s == 1 ? "📈" : s == -1 ? "📉" : "❌"
+dirText(int s, string empty) => na(s) ? "-" : s == 1 ? "📈 Long" : s == -1 ? "📉 Short" : empty
+passIcon(bool ok) => ok ? "✅" : "❌"
+stopText(bool flag) => flag ? "✅ Triggered" : "❌ Inactive"
+pct(float v, bool fine) => na(v) ? "-" : str.tostring(math.abs(v), detail ? "0.000000" : fine ? "0.###" : "0.##") + "%"
+quoteText(float v) => na(v) ? "N/A" : str.tostring(math.round(v * 100) / 100.0, "0.##")
+rawPct(float v) => na(v) ? "-" : str.tostring(v, "0.000000000000") + "%"
+evt(int opened, int ended) =>
+    opened == 0 ? (ended == 0 ? "None" : ended == 1 ? "End L" : "End S") : (ended != 0 ? "Reverse to " : "Open ") + (opened == 1 ? "Long" : "Short")
+var int prevEnd = na
+var bool prevMark = false
+string timingNote = not traded ? "No trades. The confirmed state stays unchanged." : live ? "Live preview. Values may change before the close." : "Bar closed."
+string priorNote = na(prevAt) ? "\nNo previous close yet." : "\nPrevious close (Beijing " + clockBj(prevAt, "MM/dd HH:mm:ss") + ") "
+upperRow(int i, string title, string v, string st, string note) =>
+    string hint = "Top table uses the previous closed bar. Reference values only. No fills implied.\n" + note
+    table.cell(upper, 0, i, title, height=cellH, text_halign=text.align_left, text_size=cellFont, text_color=color.white, bgcolor=headerBg, tooltip=hint)
+    table.cell(upper, 1, i, v, height=cellH, text_halign=text.align_left, text_size=cellFont, text_color=color.white, bgcolor=darkBg, tooltip=hint)
+    table.cell(upper, 2, i, st, height=cellH, text_size=cellFont, text_color=color.white, bgcolor=greenBg, tooltip=hint)
+lowerRow(int i, string title, string st, string v, string note, string last, color sf=color.white, color vf=color.white, bool fail=false) =>
+    string hint = timingNote + "\n" + note + priorNote + (na(prevAt) ? "" : last)
+    color bg = i == 0 ? headerBg : darkBg
+    table.cell(lower, 0, i, title, height=cellH, text_size=cellFont, text_color=color.white, bgcolor=bg, tooltip=hint)
+    table.cell(lower, 1, i, st, height=cellH, text_size=cellFont, text_color=sf, bgcolor=fail ? failBg : bg, tooltip=hint)
+    table.cell(lower, 2, i, v, height=cellH, text_size=cellFont, text_color=vf, bgcolor=bg, tooltip=hint)
+gateRow(int i, string title, bool enabled, bool ok, bool wasOk, float v, float last, string note) =>
+    string st = not enabled ? "Off" : na(v) ? "-" : passIcon(ok)
+    string was = not enabled ? "Off" : na(last) ? "-" : passIcon(wasOk)
+    lowerRow(i, title, st, pct(v, i == 5), note + " Compare unrounded values.\nCurrent " + rawPct(v), was + " " + rawPct(last), fail=enabled and not na(v) and not ok)
+if barstate.islast
+    if showTop
+        table.cell(upper, 0, 0, "", height=onLeft ? (boardSize == "Compact" ? 23.0 : 18.1) : 5.8, bgcolor=na)
+        string status = not calibrated ? "Unverified symbol or chart type. " : count < 2400 ? "Warming up. " : "Previous close. "
+        int mom = nz(motion[1], 0)
+        string momentum = mom == 0 ? "Flat" : topSide == 1 ? (mom == 1 ? "Rising ↑" : "Pullback ↓") : (mom == 1 ? "Bounce ↑" : "Falling ↓")
+        upperRow(1, "Symbol", syminfo.ticker, "Status", "TideTurn Trend Following V4.4 · " + timeframe.period + "  " + status + "Target checks and momentum are provisional estimates. They do not confirm fills.")
+        upperRow(2, "Direction", topSide == 1 ? "Long" : topSide == -1 ? "Short" : "Range", "", status + "Latest signal bar open (Beijing) " + clockBj(ct[1], "MM/dd HH:mm:ss") + ", confirmed at " + clockBj(cc[1], "MM/dd HH:mm:ss"))
+        upperRow(3, "Last close", quoteText(topQuoted), "", "The original table calls this the live price. It shows the last close with positive volume. Current chart price " + price(close))
+        upperRow(4, "Entry ref.", active ? quoteText(topRef) : "N/A", "", "Signal confirmation close " + price(topEntry) + ". Direct reversals may retain the original reference.")
+        for i = 0 to 4
+            int pts = array.get(points, i)
+            bool hit = enableProgress and reached(pts)
+            upperRow(5 + i, "Target " + str.tostring(i + 1), active ? quoteText(goalPrice(pts)) : "N/A", hit ? "✅" : "", str.tostring(pts / 100.0, "0.0") + "%  Target checks compare unrounded levels and reset on reversal. See Experimental display.")
+        upperRow(10, "Momentum", not active ? "N/A" : not enableMotion ? "Off" : momentum, "", "Under review. Compares the last two closed MACD (34,55,21) histogram bars independently of pane markers. For display only.")
+        upperRow(11, "Max move", not active ? "N/A" : not enableProgress ? "Off" : pct(math.round(runPct, 3), false), "", "Includes the signal bar. Reversals use the new direction's extreme and may retain the prior reference.")
+    if showBot
+        bool valid = traded and not na(gap)
+        int currentDir = valid ? finalDir : na
+        int currentTrend = valid ? trend : na
+        string tfTitle = not na(str.tonumber(trendTf)) ? trendTf + "m" : trendTf
+        string eventNow = not traded ? "No trades" : live ? "Bar open" : evt(cOpen, cEnd)
+        string vetoNote = not test15 ? " The closed 15m filter is off by default." : not eligible15 ? " The 15m filter does not apply on this timeframe." : veto15 ? " The closed 15m trend blocked a fresh opposing entry." : " The 15m filter is enabled."
+        lowerRow(0, "Entry monitor", "Status", "Value", "Current event · " + eventNow + ". Hover over each row to see the previous close. Stop markers and direction resets are independent.", na(prevEvent) ? "-" : evt(prevEvent, prevEnd))
+        lowerRow(1, "Base trend", valid ? dirIcon(base) : "-", "-", "Price and yellow EMA are on the same side of the red EMA, and direction times CCI(89) exceeds -100.", dirIcon(prevBase), fail=valid and base == 0)
+        lowerRow(2, "Buffer", valid ? dirIcon(bufferDir(gap)) : "-", valid ? pct(gap, false) : "-", "Arrow under review. Entering from flat needs no minimum buffer. Clearing or reversing requires reaching the opposite buffer.\nDistance from red EMA " + rawPct(gap), na(prevGap) ? "-" : dirIcon(bufferDir(prevGap)) + " " + rawPct(prevGap))
+        gateRow(3, "EMA spread", useGlue, gluePass(spread), gluePass(prevGlue), valid ? spread : na, prevGlue, "This cell shows magnitude. Entry also checks direction.")
+        lowerRow(4, "Range", valid ? passIcon(not inside) : "-", not valid ? "-" : inside ? "Inside" : "Outside", "The yellow-red range includes both boundaries. Its independent veto effect remains unverified.", prevInside ? "❌ Inside" : "✅ Outside", fail=valid and inside)
+        gateRow(5, "Slope", useSlope, slopePass(slope), slopePass(prevSlope), valid ? slope : na, prevSlope, "This cell shows magnitude. Entry also checks direction.")
+        lowerRow(6, "Trend", tfTitle, showTrend ? dirText(currentTrend, "😐 Range") : "Off", "EMA order on the selected timeframe can change intrabar." + vetoNote, dirText(prevTrend, "😐 Range"), vf=showTrend ? dirInk(currentTrend) : neutralText)
+        gateRow(7, "Deviation", true, math.abs(gap) <= capGap, math.abs(prevGap) <= capGap, valid ? gap : na, prevGap, "Absolute distance from the red EMA must stay within the limit.")
+        lowerRow(8, "Final trend", dirText(currentDir, "❌ No trend"), "-", "Includes the retained direction and can change intrabar. Entry condition " + dirText(valid ? candidate : na, "Unmet") + "." + vetoNote, dirText(prevFinal, "❌ No trend") + "  Entry condition " + dirText(prevCandidate, "Unmet"), sf=dirInk(currentDir))
+        lowerRow(9, "Direction", dirText(currentDir, "❌ Flat"), "-", "The preview can change. The top table uses the prior close. See confirmed events in the Data Window. Current bar · " + eventNow, dirText(prevFinal, "❌ Flat"), sf=dirInk(currentDir))
+        lowerRow(10, "Stop", stopText(shownMark), "-", (modeOn ? tagMode + " marker" : "Long-term marker") + ". Label value " + price(displayTag) + ". This is a reference. Initial level " + price(ci[1]) + ".\n" + modeNote + " Alternative modes remain under review. In one 1h sample, the first short-term and medium-term markers appeared one bar late.", stopText(prevMark), sf=shownMark ? fallText : color.white)
+if commit
+    prevGap := gap
+    prevGlue := spread
+    prevSlope := slope
+    prevBase := base
+    prevTrend := trend
+    prevFinal := finalDir
+    prevInside := inside
+    prevCandidate := candidate
+    prevEvent := cOpen
+    prevEnd := cEnd
+    prevMark := modeOn ? modeMarked : cMarked
+    prevAt := time_close
+
+// Inspect closed bars in the Data Window with the crosshair. Direction is 1 long, -1 short or 0 flat. A condition of 1 means pass.
+plot(traded ? base : na, "Base trend*", display=display.data_window)
+plot(traded ? cci89 : na, "Base trend* · CCI 89", precision=3, display=display.data_window)
+plot(traded ? bufferDir(gap) : na, "Buffer arrow* · Display only", display=display.data_window)
+plot(traded ? gap : na, "Buffer · Signed gap to red (%)", precision=6, display=display.data_window)
+plot(traded ? spread : na, "Spread · Signed yellow-red gap (%)", precision=6, display=display.data_window)
+plot(traded ? (inside ? 0 : 1) : na, "Range filter* · Outside", display=display.data_window)
+plot(traded ? slope : na, "Slope · Signed change in yellow (%)", precision=6, display=display.data_window)
+plot(trend, "Trend filter* · Other timeframe", display=display.data_window)
+plot(traded ? math.abs(gap) : na, "Deviation (%)", precision=6, display=display.data_window)
+plot(ready ? candidate : na, "C entry condition", display=display.data_window)
+plot(commit ? cOpen : na, "C opening confirmed this bar", display=display.data_window)
+plot(commit ? cEnd : na, "C prior direction ended this bar", display=display.data_window)
+plot(commit and cOpen != 0 and cEnd != 0 ? 1 : 0, "C direct reversal", display=display.data_window)
+plot(traded ? finalDir : na, "Final trend*", display=display.data_window)
+plot(cs, "C active direction", display=display.data_window)
+plot(cCross and traded ? 1 : 0, "C opposite buffer reached", display=display.data_window)
+plot(visibleMark ? 1 : 0, "C long-term stop marker", display=display.data_window)
+plot(cFirstMark ? 1 : 0, "C first long-term marker · Alert", display=display.data_window)
+plot(cReset ? 1 : 0, "C long-term marker reset", display=display.data_window)
+plot(topSide, "C top direction", display=display.data_window)
+plot(topQuoted, "C top quote", display=display.data_window)
+plot(cRef, "C next-bar reference", display=display.data_window)
+plot(commit and continues ? cd : na, "C long-term check level at close", precision=7, display=display.data_window)
+plot(topRef, "C top reference", display=display.data_window)
+plot(ce, "C signal confirmation price", display=display.data_window)
+plot(ci[1], "C initial long-term stop", display=display.data_window)
+plot(topTag, "C long-term stop label", display=display.data_window)
+plot(displayTag, "Stop label value · For display", display=display.data_window)
+plot(modeOn ? modeLine : na, "Alternative prior-bar check line* · No alert", precision=7, display=display.data_window)
+plot(modeOn ? (shownMark ? 1 : 0) : na, "Alternative marker* · Includes preview", display=display.data_window)
+plot(modeOn and commit ? (modeFirst ? 1 : modeReset ? -1 : 0) : na, "Alternative close* · First 1 / Reset -1", display=display.data_window)
+
+plot(cc, "Latest opening confirmed (UTC ms)", precision=0, display=display.data_window)
+plot(groupVisible ? 1 : 0, "Label group eligible", display=display.data_window)
+plot(eligible15 ? prior15 : na, "Test · Last closed 15m direction", display=display.data_window)
+plot(veto15 ? 1 : 0, "Test · Opposing entry blocked from flat", display=display.data_window)
+plot(strength, "RSI 14", precision=3, display=display.data_window)
+plot(commit ? (cutLong ? 1 : cutShort ? -1 : 0) : na, "Scale-out direction", display=display.data_window)
+// Select each condition separately. Declarations alone do not create alerts. {{time}} is the signal bar open and {{timenow}} is the alert execution time.
+// Read cc for confirmation time. Reversal, reset, scale-out and stop conditions have no separate comparison against the original alerts.
+alertcondition(openedLong, "C · Open long", "TideTurn Trend Following V4.4 · Open long | {{exchange}}:{{ticker}} {{interval}} | Bar open {{time}} | Close {{close}} | Alert {{timenow}}")
+alertcondition(openedShort, "C · Open short", "TideTurn Trend Following V4.4 · Open short | {{exchange}}:{{ticker}} {{interval}} | Bar open {{time}} | Close {{close}} | Alert {{timenow}}")
+alertcondition(toLong, "C · Reverse to long", "TideTurn Trend Following V4.4 · Reverse to long | {{exchange}}:{{ticker}} {{interval}} | Bar open {{time}} | Close {{close}} | Alert {{timenow}}")
+alertcondition(toShort, "C · Reverse to short", "TideTurn Trend Following V4.4 · Reverse to short | {{exchange}}:{{ticker}} {{interval}} | Bar open {{time}} | Close {{close}} | Alert {{timenow}}")
+alertcondition(clearLong, "C · Clear long", "TideTurn Trend Following V4.4 · Clear long | {{exchange}}:{{ticker}} {{interval}} | Bar open {{time}} | Close {{close}} | Alert {{timenow}}")
+alertcondition(clearShort, "C · Clear short", "TideTurn Trend Following V4.4 · Clear short | {{exchange}}:{{ticker}} {{interval}} | Bar open {{time}} | Close {{close}} | Alert {{timenow}}")
+alertcondition(cutLong, "C · Scale out long", "TideTurn Trend Following V4.4 · Scale out long | {{exchange}}:{{ticker}} {{interval}} | Bar open {{time}} | Close {{close}} | Alert {{timenow}}")
+alertcondition(cutShort, "C · Scale out short", "TideTurn Trend Following V4.4 · Scale out short | {{exchange}}:{{ticker}} {{interval}} | Bar open {{time}} | Close {{close}} | Alert {{timenow}}")
+alertcondition(cFirstMark, "C · First stop marker", "TideTurn Trend Following V4.4 · First stop marker | {{exchange}}:{{ticker}} {{interval}} | Bar open {{time}} | Close {{close}} | Alert {{timenow}}")
+alertcondition(modeFirst, "C · Alternative first stop marker", "TideTurn Trend Following V4.4 · Alternative first stop marker | {{exchange}}:{{ticker}} {{interval}} | Bar open {{time}} | Close {{close}} | Alert {{timenow}}")

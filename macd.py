@@ -1,4 +1,4 @@
-"""Leslie MACD 0.1.0. Sequential, close-only features for ETHUSDT ordinary minute bars.
+"""TideTurn MACD V2.3. Sequential, close-only features for ETHUSDT ordinary minute bars.
 
 No chart coordinates, future samples, order logic, or I/O. Python 3.9+.
 """
@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Optional, Tuple
 
-VERSION = "0.1.0"
+VERSION = "V2.3"
 SPOT = "BINANCE:ETHUSDT"
 PERP = "BINANCE:ETHUSDT.P"
 EVENTS = ("零下金叉", "零上金叉", "零上死叉", "零下死叉", "快线上穿零轴", "快线下穿零轴")

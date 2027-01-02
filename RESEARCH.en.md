@@ -36,7 +36,7 @@ print(utc(point.confirmed_ms // 1000), point.events)
 - `Bar.open_s` is the UTC opening **second**. `end_ms`, `asof_ms` and `confirmed_ms` use **milliseconds**. A five-minute bar opened at 10:00 has a 10:05 boundary. Pass the observation time when the record was actually available.
 - Supply `SPOT` or `PERP`, a positive whole number of minutes dividing 1,440, aligned nonnegative opening seconds, positive finite prices, nonnegative finite volume and a boolean `closed` flag. Keep the next eligible timestamp continuous. Gaps, duplicates and out-of-order closed bars raise errors.
 - The default `zero_volume="skip"` advances the clock without updating the EMA or counting the row toward the 600-bar warm-up. Use `"chart"` to include bars retained by the chart, or `"error"` to investigate them. Keep zero-volume rows in the input sequence.
-- `point.fields()` returns the eleven Pine-style close fields. `point.events` lists the active names in `EVENTS` order. `point.row()` adds identifying fields. For example, `Bar.from_row` can read time, close and volume columns. Align symbols, history, bar boundaries and volume handling before comparing exports.
+- `point.fields()` returns the eleven close fields using the Chinese Pine labels for compatibility. In the English pane these appear in the same order with the prefix `Close_`. The Python event names remain in Chinese. `point.events` lists the active names in `EVENTS` order. `point.row()` adds identifying fields. For example, `Bar.from_row` can read time, close and volume columns. Align symbols, history, bar boundaries and volume handling before comparing exports.
 
 ## Trace the three closes
 

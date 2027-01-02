@@ -1,3 +1,5 @@
-c561a1f37881841fb40875d54f54b50c49eefb0d02ea74c2e34f9602f224923e  pine/leslie-macd.pine
-fed020e17091de57ed6531a0165da0a3a109759aa169e72eaa6bac090f12e652  pine/leslie-overlay.pine
-6a393ff64c4361ba8e987c02865c839b3b77fac80e92ba5d35afa8efbb3c1bee  macd.py
+ada2b330d65445b6e8204d79a317153a8477b6d44c9fbbf31ebb0fee24fd0621  pine/tideturn-macd-v2.3.en.pine
+c948e943cdc9b691939e06cc6d2a27b1aaed2bf1e7020fd4f64cafdb96210df8  pine/tideturn-macd-v2.3.zh-CN.pine
+16f3d5fe454a7262e97e1c31da03ee6a73c253229b975d0d3b8cdd2acb1b9412  pine/tideturn-trend-v4.4.en.pine
+95e339af75343de370b42875d514eb6dc7cc8b42fca37d3938938380e0c8c6d0  pine/tideturn-trend-v4.4.zh-CN.pine
+71b5df319455acbe570dfdfb5a74ec86223d08663d84d92d9e484df2ec8480c6  macd.py

@@ -1,7 +1,7 @@
 //@version=6
-indicator("Leslie 指标一号 0.4.4", overlay=true, behind_chart=false, max_labels_count=300, max_lines_count=36, max_boxes_count=12)
-// BINANCE ETHUSDT 普通 K 线。独立输入仅来自行情。C 状态机沿用 0.3.3，旧 B 分支只保留作源码核对。
-// 0.4.4 仅更新双表及价签、水平线的画法，交易与提醒条件继承 0.4.3。
+indicator("TideTurn Trend Following V4.4", overlay=true, behind_chart=false, max_labels_count=300, max_lines_count=36, max_boxes_count=12)
+// BINANCE ETHUSDT 普通 K 线。独立输入仅来自行情。C 状态机沿用原有逻辑，旧 B 分支只保留作源码核对。
+// 中英文界面共用相同的信号逻辑和提醒条件。
 // 上表前收，下表当前可变，悬停查前次收盘与待核项。非长线首标仍有已知偏差。
 tablesOnly = input.bool(false, "同屏精简 · 隐藏自研主图，仅保留双表", group="画面", display=display.none)
 showMA = input.bool(true, "三条均线", group="画面", display=display.none)
@@ -403,7 +403,7 @@ if barstate.islast
         string status = not calibrated ? "跨品种或非标图，待核。" : count < 2400 ? "预热中。" : "已收参考。"
         int mom = nz(motion[1], 0)
         string momentum = mom == 0 ? "持平" : topSide == 1 ? (mom == 1 ? "上涨⬆️" : "回调⬇️") : (mom == 1 ? "反弹⬆️" : "下跌⬇️")
-        upperRow(1, "交易品种", syminfo.ticker, "状态", "Leslie 0.4.4 · " + timeframe.period + "  " + status + "勾选与动能为候选复现，不能据此认定已成交。")
+        upperRow(1, "交易品种", syminfo.ticker, "状态", "TideTurn Trend Following V4.4 · " + timeframe.period + "  " + status + "勾选与动能为候选复现，不能据此认定已成交。")
         upperRow(2, "交易方向", topSide == 1 ? "做多" : topSide == -1 ? "做空" : "震荡", "", status + " 最近信号根开盘（北京） " + clockBj(ct[1], "MM/dd HH:mm:ss") + "，收盘确认 " + clockBj(cc[1], "MM/dd HH:mm:ss"))
         upperRow(3, "实时价格", quoteText(topQuoted), "", "原表沿用此名称，数值为上一根有成交的收盘价。当前图表报价 " + price(close))
         upperRow(4, "进场价格", active ? quoteText(topRef) : "N/A", "", "信号实际确认收价 " + price(topEntry) + "。直接反手可沿用最初参考价。")
@@ -486,13 +486,13 @@ plot(strength, "RSI 14", precision=3, display=display.data_window)
 plot(commit ? (cutLong ? 1 : cutShort ? -1 : 0) : na, "减仓方向", display=display.data_window)
 // 每个条件独立可选。仅声明，未创建实际提醒。{{time}} 为信号根开盘，{{timenow}} 为提醒执行时间。
 // 确认时间取 cc。反手、清空、减仓和止损为自研条件，未由同类原版提醒单独核验。
-alertcondition(openedLong, "C · 新开多", "Leslie 0.4.4 · 新开多 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
-alertcondition(openedShort, "C · 新开空", "Leslie 0.4.4 · 新开空 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
-alertcondition(toLong, "C · 反手多", "Leslie 0.4.4 · 反手多 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
-alertcondition(toShort, "C · 反手空", "Leslie 0.4.4 · 反手空 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
-alertcondition(clearLong, "C · 多头清空", "Leslie 0.4.4 · 多头清空 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
-alertcondition(clearShort, "C · 空头清空", "Leslie 0.4.4 · 空头清空 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
-alertcondition(cutLong, "C · 多头减仓", "Leslie 0.4.4 · 多头减仓 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
-alertcondition(cutShort, "C · 空头减仓", "Leslie 0.4.4 · 空头减仓 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
-alertcondition(cFirstMark, "C · 首次止损标记", "Leslie 0.4.4 · 首次止损标记 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
-alertcondition(modeFirst, "C · 非长线首次止损标记", "Leslie 0.4.4 · 非长线首次止损标记 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
+alertcondition(openedLong, "C · 新开多", "TideTurn Trend Following V4.4 · 新开多 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
+alertcondition(openedShort, "C · 新开空", "TideTurn Trend Following V4.4 · 新开空 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
+alertcondition(toLong, "C · 反手多", "TideTurn Trend Following V4.4 · 反手多 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
+alertcondition(toShort, "C · 反手空", "TideTurn Trend Following V4.4 · 反手空 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
+alertcondition(clearLong, "C · 多头清空", "TideTurn Trend Following V4.4 · 多头清空 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
+alertcondition(clearShort, "C · 空头清空", "TideTurn Trend Following V4.4 · 空头清空 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
+alertcondition(cutLong, "C · 多头减仓", "TideTurn Trend Following V4.4 · 多头减仓 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
+alertcondition(cutShort, "C · 空头减仓", "TideTurn Trend Following V4.4 · 空头减仓 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
+alertcondition(cFirstMark, "C · 首次止损标记", "TideTurn Trend Following V4.4 · 首次止损标记 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")
+alertcondition(modeFirst, "C · 非长线首次止损标记", "TideTurn Trend Following V4.4 · 非长线首次止损标记 | {{exchange}}:{{ticker}} {{interval}} | 信号根 {{time}} | 收盘 {{close}} | 执行 {{timenow}}")

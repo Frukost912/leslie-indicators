@@ -9,13 +9,13 @@ from example import step_example
 class Indicators(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.src = (Path(__file__).parent / "pine" / "leslie-overlay.pine").read_text(
+        cls.src = (Path(__file__).parent / "pine" / "tideturn-trend-v4.4.zh-CN.pine").read_text(
             encoding="utf-8"
         )
 
     def test_overlay_surface(self):
         self.assertTrue(self.src.startswith("//@version=6"))
-        self.assertIn('indicator("Leslie 指标一号 0.4.4"', self.src)
+        self.assertIn('indicator("TideTurn Trend Following V4.4"', self.src)
         self.assertEqual(self.src.count("display=display.data_window"), 37)
         self.assertNotRegex(self.src, r"\bstrategy\s*[(.]")
         self.assertIn('plot(cc, "最近新开确认时间 · 毫秒"', self.src)

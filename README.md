@@ -1,8 +1,10 @@
-# Leslie Indicators
+# TideTurn Trend Following V4.4 & MACD V2.3
 
 [中文首页](README.zh-CN.md) · [Indicator guide and development history](INDICATORS.md) · [中文详解与研发历程](INDICATORS.zh-CN.md) · [Python research guide](RESEARCH.en.md)
 
-Leslie tracks **when a trend changes and when momentum confirms it**. The trend overlay and MACD pane are independent Pine Script v6 indicators for standard ETHUSDT candles. A Python implementation lets you inspect the same MACD events one close at a time. The optional five-minute module adds entry filters and an offline execution model. No account or API key is needed to run the examples.
+**Pine Script v6**　[Trend Following V4.4](pine/tideturn-trend-v4.4.en.pine) · [MACD V2.3](pine/tideturn-macd-v2.3.en.pine)　·　[中文主图](pine/tideturn-trend-v4.4.zh-CN.pine) · [中文副图](pine/tideturn-macd-v2.3.zh-CN.pine)
+
+TideTurn tracks **when a trend changes and when momentum confirms it**. The trend overlay and MACD pane are independent Pine Script v6 indicators for standard ETHUSDT candles. A Python implementation lets you inspect the same MACD events one close at a time. The optional five-minute module adds entry filters and an offline execution model. No account or API key is needed to run the examples.
 
 ![Synthetic five-minute series. MACD crosses down at 05:25 UTC, the direction turns short at 07:00, and the fast line crosses below zero at 07:15.](docs/five-minute-example.svg)
 
@@ -14,18 +16,18 @@ At **A**, the fast line falls below the slow line while both are positive. At **
 
 | I want to… | Open | What to look for |
 | --- | --- | --- |
-| Read trend changes on the price chart | [Overlay 0.4.4](pine/leslie-overlay.pine) | EMA 144/169/233, CCI 89, RSI 14, two tables and five target levels |
-| Identify a momentum event | [MACD 0.1.0](pine/leslie-macd.pine) | Two lines, four histogram colors and [six symbols](INDICATORS.md#read-the-macd-pane) |
+| Read trend changes on the price chart | [Trend Following V4.4](pine/tideturn-trend-v4.4.en.pine) | EMA 144/169/233, CCI 89, RSI 14, two tables and five target levels |
+| Identify a momentum event | [MACD V2.3](pine/tideturn-macd-v2.3.en.pine) | Two lines, four histogram colors and [six symbols](INDICATORS.md#read-the-macd-pane) |
 | Set a TradingView alert | [Alert guide](INDICATORS.md#choose-an-alert) | Ten conditions, including distinct openings and reversals |
-| Check a timestamp or a data export | [Python MACD 0.1.0](macd.py) · [Example](example.py) | Eleven close-confirmed fields, with the time in UTC milliseconds |
+| Check a timestamp or a data export | [Python MACD V2.3](macd.py) · [Example](example.py) | Eleven close-confirmed fields, with the time in UTC milliseconds |
 | Follow a five-minute signal through the filters | [Signal rules](leslie_lab/signals.py) · [Research guide](RESEARCH.en.md) | Direction, instruction and simulated fill recorded separately |
 
 ## Add the indicators to TradingView
 
 1. Open a standard one-minute chart for `BINANCE:ETHUSDT` (spot). For a perpetual contract, select `BINANCE:ETHUSDT.P` and keep that series separate.
-2. Open the [overlay source](pine/leslie-overlay.pine), copy the full file into a new indicator in Pine Editor, save and add it to the chart. Repeat with the [MACD source](pine/leslie-macd.pine) in a **second** indicator. You can also use either script alone.
-3. Start with the defaults and at least 601 bars. Labels are in Chinese. The upper table shows the previous eligible close. The lower table can change before the current bar closes. [Read the tables](INDICATORS.md#read-the-two-tables).
-4. Leave **标记位置** on **确认当根**. In the Data Window, look for **本根确认新开 C** and **本根结束旧向 C**. Check **收盘_确认UTC毫秒** for the MACD event time. The comparison view draws symbols one bar earlier after confirmation.
+2. Open the [overlay source](pine/tideturn-trend-v4.4.en.pine), copy the full file into a new indicator in Pine Editor, save and add it to the chart. Repeat with the [MACD source](pine/tideturn-macd-v2.3.en.pine) in a **second** indicator. You can also use either script alone.
+3. Start with the defaults and at least 601 bars. The links in these steps open the English scripts. Choose the Chinese files above for Chinese controls. The upper table shows the previous eligible close. The lower table can change before the current bar closes. [Read the tables](INDICATORS.md#read-the-two-tables).
+4. Leave **Marker position** on **Confirmation bar**. In the Data Window, look for **C opening confirmed this bar** and **C prior direction ended this bar**. Check **Close_Confirmed UTC ms** for the MACD event time. The comparison view draws symbols one bar earlier after confirmation.
 
 ## Reproduce the examples
 
